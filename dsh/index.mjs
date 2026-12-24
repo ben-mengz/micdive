@@ -1,6 +1,6 @@
 /**
  * DeepSeek Harness plugin: starts the MCP server of this package and asks the user before the
- * agent first looks at or operates the desktop in a session.
+ * agent first looks at or operates the desktop in a session. `/talk` starts voice control.
  */
 import { existsSync } from 'node:fs'
 import { homedir } from 'node:os'
@@ -8,6 +8,7 @@ import { delimiter, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import * as McpClient from '@deepseek-ai/dsh-mcp-client'
 import z from '@deepseek-ai/schemastery'
+import { VoiceControl } from './voice.mjs'
 
 export const name = 'click-by-number'
 export const inject = ['tools']
@@ -43,7 +44,7 @@ export function findUv(env = process.env, platform = process.platform, exists = 
   return dirs.filter(Boolean).map((dir) => join(dir, exe)).find((file) => exists(file))
 }
 
-export function serverCommand(config, platform = process.platform) {
+export function serverCommand(config, platform = process.platform, module = 'skydive_agent.mcp_server', requirements = 'requirements.txt') {
   const uv = config.uv || findUv()
   if (!uv) {
     throw new Error('Click by number needs uv to prepare its Python. Install it from https://docs.astral.sh/uv/ and restart dsh.')
@@ -52,8 +53,8 @@ export function serverCommand(config, platform = process.platform) {
   const python = config.python || (platform === 'linux' && existsSync('/usr/bin/python3') ? '/usr/bin/python3' : '3.12')
   return {
     command: uv,
-    args: ['run', '--no-project', '--python', python, '--with-requirements', join(ROOT, 'dsh', 'requirements.txt'),
-      'python', '-m', 'skydive_agent.mcp_server'],
+    args: ['run', '--no-project', '--python', python, '--with-requirements', join(ROOT, 'dsh', requirements),
+      'python', '-m', module],
   }
 }
 
@@ -62,8 +63,42 @@ function hasFullAccess(ctx, session) {
   return ctx.get('sandboxPolicy')?.resolve({ session }).mode === 'danger-full-access'
 }
 
+/**
+ * `/talk`, in dsh's own interfaces. Typing it is the user's consent, so nothing else is asked, but the agent of the
+ * session keeps its hands off the desktop until the user ends it.
+ */
+function addVoice(ctx, config, env) {
+  ctx.inject(['commands', 'llm', 'attachments'], (inner) => {
+    const voice = new VoiceControl(inner, {
+      ...serverCommand(config, process.platform, 'skydive_agent.voice', 'requirements-voice.txt'),
+      env,
+    })
+    inner.effect(() => () => voice.dispose())
+    inner.commands.register({
+      name: 'talk',
+      description: 'Voice control: talk, and the agent operates your desktop while you speak. Again to end.',
+      async handler({ agent }) {
+        const model = agent.model.current()
+        if (!model && !voice.running) return { kind: 'error', text: 'Choose a model for this session first.' }
+        return voice.toggle(model && { provider: model.provider, model: model.model })
+      },
+    })
+    inner.on('tools/pre-execute', async (exec, next) => {
+      if (!exec.name.startsWith(TOOL_PREFIX) || !voice.running) return next()
+      return { kind: 'deny', reason: 'The user is controlling the desktop by voice right now. Wait until they end it with /talk.' }
+    })
+  })
+}
+
 export async function apply(ctx, config) {
   const { command, args } = serverCommand(config)
+  const env = {
+    PYTHONPATH: join(ROOT, 'src'),
+    PYTHONDONTWRITEBYTECODE: '1',
+    SKYDIVE_MCP_COORD_SPACE: config.coordSpace,
+    SKYDIVE_CONTROL_TABLE: config.controlTable ? '1' : '0',
+  }
+  addVoice(ctx, config, env)
 
   if (config.approval === 'session') {
     const allowed = new WeakSet()
@@ -106,13 +141,7 @@ export async function apply(ctx, config) {
     serverName: SERVER,
     command,
     args,
-    env: {
-      PYTHONPATH: join(ROOT, 'src'),
-      PYTHONDONTWRITEBYTECODE: '1',
-      SKYDIVE_MCP_DESKTOP_ONLY: '1',
-      SKYDIVE_MCP_COORD_SPACE: config.coordSpace,
-      SKYDIVE_CONTROL_TABLE: config.controlTable ? '1' : '0',
-    },
+    env: { ...env, SKYDIVE_MCP_DESKTOP_ONLY: '1' },
     toolCallTimeoutMs: config.toolCallTimeoutMs,
     startupTimeoutMs: STARTUP_LIMIT_MS,
   }))

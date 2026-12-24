@@ -1,10 +1,10 @@
 # Click by number: Skydive-style computer use for DeepSeek Harness
 
-Tell the agent what you want done on your computer. It looks at the screen, moves the mouse, types and checks the result,
-in the programs you already have. In the spirit of OpenAI's Skydive, but open source, inside DeepSeek Harness, with the
-model of your choice, and on Linux as well as Windows and macOS.
+Talk to your computer, and it works while you speak. The agent looks at the screen, moves the mouse, types and checks the
+result, in the programs you already have. In the spirit of OpenAI's Skydive, but open source, inside DeepSeek Harness,
+with the model of your choice, and on Linux as well as Windows and macOS.
 
-It is built on [MiniSkydive](https://github.com/MiG-NJU/MiniSkydive), the open re-creation of Skydive, and adds one thing:
+It is built on [MiniSkydive](https://github.com/MiG-NJU/MiniSkydive), the open re-creation of Skydive. The main addition:
 the model does not have to guess where to click. With each screenshot it gets a numbered list of the buttons and fields of
 the window in front, read from the program itself:
 
@@ -20,8 +20,7 @@ mouse, replaces the old text and **reads the field back**, so a number that did 
 
 - Works in web pages, office programs, editors, device software: whatever publishes its controls for screen readers.
 - What is not in the list, such as spreadsheet cells or drawings, is operated from the screenshot.
-- Not included: voice control and reacting while you speak. The agent works in turns, as dsh does; for those, use
-  MiniSkydive itself.
+- By voice (`/talk`) or by typing in the chat as usual.
 - macOS, Windows, Linux. Any model that dsh can use; the list alone also serves models that cannot read images.
 
 [中文说明](README.zh-CN.md)
@@ -41,10 +40,36 @@ mouse, replaces the old text and **reads the field back**, so a number that did 
 
 Then ask, for example: "In the order form set the quantity to 37, choose Express shipping and save."
 
+## Talk while it works
+
+Type `/talk` in dsh and speak. While you are still describing the second step, the agent carries out the first:
+
+| Seconds | You say | It does |
+| --- | --- | --- |
+| 0 to 2 | "Set the quantity to thirty-seven." | |
+| 3 to 5 | "Then change the shipping to express." | sets the quantity to 37, while you speak |
+| 6 to 8 | "Finally, save the order." | |
+| 8 to 16 | | chooses Express, then saves |
+
+(One of the tests below: Linux, recorded Chinese speech, a model that needs 2 to 3 seconds for each step. A faster model
+keeps up better.)
+
+- **Interrupt:** say "stop" or "停", click **Stop** on the small bar at the bottom of the screen, or press Esc (macOS,
+  Windows). When you begin a sentence with "no", "wait" or "不对", it holds until you have finished.
+- **End:** type `/talk` again, and dsh shows what was heard. **Quit** on the bar or Esc twice end it too.
+- Speech is recognised on your computer (Chinese, Cantonese, English, Japanese, Korean). Audio does not leave it; the
+  recognised words and screenshots go to the model chosen in the dsh session, without separate key or account.
+- The first start downloads the speech recognition, about 230 MB.
+- It answers in writing on the bar, not with a voice.
+- macOS asks for the microphone as well. Debian and Ubuntu need `libportaudio2`, and `python3-tk` for the bar.
+- While you talk, the agent of the chat cannot operate the desktop, so that two do not pull the same mouse.
+- dsh keeps the screenshots of a voice session in `$DSH_HOME/attachments`.
+
 ## What it may do
 
 - Before the agent first looks at or operates the desktop in a session, dsh asks you. A yes holds for that session and
-  covers **all** programs, not a single one. Sessions with full access are not asked.
+  covers **all** programs, not a single one. Sessions with full access are not asked. `/talk` starts without asking,
+  because you typed it yourself.
 - Stopping the agent stops a running series of commands before its next command.
 - Values of password fields are not listed. They are still in the screenshot if the program shows them.
 - Screenshots and control lists go to the model you have chosen in dsh.
@@ -59,10 +84,12 @@ Then ask, for example: "In the order form set the quantity to 37, choose Express
 | Open drop-down list | a click elsewhere only closes it, yet counts as done | the series stops until an entry is chosen |
 | Series of commands sent to the MCP server | goes on after a failed one | stops at the first failure or when you press Stop |
 | macOS: typing after Cmd+A | Cmd stays pressed | is released |
-| DeepSeek Harness | own app and MCP server | installs with one command, asks before first use |
+| Voice: a pause in the middle of a sentence | the second half replaces the first, which may never be done | both halves are carried out, in order |
+| Voice: you go on speaking | the running step waits until you are silent | it goes on, unless you take something back |
+| DeepSeek Harness | own app and MCP server | installs with one command, uses the model chosen in dsh, asks before first use |
 
-Left out: voice, reacting while you speak, memory of past screens, the Android phone, and MiniSkydive's separate check at
-the end of a task. In the plugin the model of dsh judges the result itself.
+Left out: memory of past sessions, watching the screen unasked, drawing on the screen, and the Android phone. By voice, the
+result is checked in a separate step at the end, as in MiniSkydive; in the chat, the model of dsh judges it itself.
 
 Measured with MiniSkydive's own agent (not through this plugin), without and with the control list, same model, on the
 control panel of a simulated device, 60 s limit:
@@ -144,10 +171,24 @@ Control panel of a simulated device in a browser, six tasks (enter a number, pre
 The gain is in forms and number fields. Single buttons, menus and spreadsheet cells are not faster, sometimes slower. The
 numbers of runs are small. The device tests ran before the last fix (no click while a drop-down list may still be open).
 
+Voice, Linux with a virtual display and **recorded, computer-generated speech** instead of a microphone. The task was to
+set the quantity, choose express shipping and save, in English and in Chinese:
+
+- 6 of 6 runs of the final version saved the right order (3 English, 3 Chinese). Two of them went through the web
+  interface of dsh with `/talk`, four started the voice program directly.
+- In Chinese (three short sentences) the quantity was in the form before the second sentence ended, in all three runs. In
+  English (one sentence with a short pause) it got there within about half a second of the last word.
+- "Stop" during the task stopped it, 1 of 1 through dsh; "Stop" and "停下来" also worked when started directly.
+- Before the change for pauses, one run saved the order with the old quantity.
+
 In the web interface of dsh, the question before the first use and the Stop button were tried on Linux.
 
 ## Known limits
 
+- Voice has not been tried with a real microphone or a real voice, nor on Windows and macOS. In a noisy room it may act on
+  what others say.
+- A sentence spoken without any pause is mostly carried out after it ends.
+- In a new, empty session dsh does not show the answer of `/talk`; look at the bar.
 - Never run on macOS as this plugin; the reading code was tried there in another program. The DSH desktop app and
   DeepSeek's own models are untried.
 - Some programs publish few controls or none. Then only the screenshot is used.
@@ -161,10 +202,13 @@ node --test dsh/test.mjs    # needs @deepseek-ai/dsh-mcp-client and @deepseek-ai
 
 ## Licence and credits
 
-Apache-2.0 ([LICENSE](LICENSE)). The mouse, keyboard and screenshot code and the MCP server come from
+Apache-2.0 ([LICENSE](LICENSE)). The mouse, keyboard and screenshot code, the voice session and the MCP server come from
 [MiniSkydive](https://github.com/MiG-NJU/MiniSkydive) (Nie et al., [arXiv:2612.35593](https://arxiv.org/pdf/2612.35593),
-Apache-2.0, commit 5af5911). Changed here: `mcp_server.py`, `actions/`, `types.py`. New: `controls/` and `dsh/`; voice,
-memory and apps are left out. The reading libraries are from [MacOS-MCP](https://github.com/CursorTouch/MacOS-MCP) and
+Apache-2.0, commit 5af5911). Changed here: `mcp_server.py`, `actions/`, `agent/`, `api/`,
+`audio/__init__.py`, `config.py`, `context/`, `types.py`. New: `controls/`, `voice.py` and `dsh/`; the apps are
+left out. Speech recognition is [SenseVoice](https://github.com/FunAudioLLM/SenseVoice) through
+[sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx), speech detection is
+[Silero VAD](https://github.com/snakers4/silero-vad); both models are downloaded, not part of this repository. The reading libraries are from [MacOS-MCP](https://github.com/CursorTouch/MacOS-MCP) and
 [Windows-MCP](https://github.com/CursorTouch/Windows-MCP) (MIT), see
 [THIRD_PARTY.md](src/skydive_agent/_vendor/THIRD_PARTY.md).
 

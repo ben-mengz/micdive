@@ -1,14 +1,15 @@
 {
   "name": "dsh-click-by-number",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "private": true,
-  "description": "Skydive-style computer use for DeepSeek Harness, built on MiniSkydive: lists the buttons and fields of the window in front with numbers, so the model clicks #12 instead of guessing pixels, and reads every changed field back. macOS, Windows, Linux.",
+  "description": "Skydive-style computer use for DeepSeek Harness, built on MiniSkydive: talk, and it acts while you speak. Lists the buttons and fields of the window in front with numbers, so the model clicks #12 instead of guessing pixels, and reads every changed field back. macOS, Windows, Linux.",
   "keywords": [
     "dsh-plugin",
     "deepseek-harness",
     "computer-use",
     "skydive",
     "gui-agent",
+    "voice-control",
     "desktop-automation",
     "accessibility",
     "mcp"
@@ -25,8 +26,11 @@
   },
   "files": [
     "dsh/index.mjs",
+    "dsh/voice.mjs",
+    "dsh/model-bridge.mjs",
     "dsh/cordis.patch.yml",
     "dsh/requirements.txt",
+    "dsh/requirements-voice.txt",
     "src/skydive_agent/**/*.py",
     "src/skydive_agent/_vendor/THIRD_PARTY.md",
     "src/skydive_agent/_vendor/*/LICENSE*"
@@ -53,8 +57,8 @@
     "catalog": {
       "category": "tool",
       "summary": {
-        "en": "Skydive-style computer use, built on MiniSkydive: operates desktop programs by numbered controls instead of guessed pixels, and reads every changed field back.",
-        "zh": "Skydive 式桌面操作，基于 MiniSkydive：按编号点控件，不用猜像素；改完的数值会读回核对。"
+        "en": "Skydive-style computer use, built on MiniSkydive: talk, and it operates your programs while you speak. Clicks numbered controls instead of guessed pixels, and reads every changed field back.",
+        "zh": "Skydive 式桌面操作，基于 MiniSkydive：一边说，它一边操作。按编号点控件，不用猜像素；改完的数值会读回核对。"
       },
       "capabilities": [
         "tools",
