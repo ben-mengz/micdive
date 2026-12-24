@@ -1,7 +1,8 @@
 /** MicDive: the window with the settings, the tray icon, the shortcut, and what ties agent, model and MCP server together. */
-import { execFile } from 'node:child_process'
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { execFile, spawn } from 'node:child_process'
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
+import { createInterface } from 'node:readline'
 import { fileURLToPath } from 'node:url'
 import {
   app, BrowserWindow, clipboard, dialog, globalShortcut, ipcMain, Menu, nativeImage, nativeTheme, net, safeStorage, screen, shell, systemPreferences, Tray,
@@ -10,7 +11,8 @@ import { Agent } from './agent.mjs'
 import { connect, isAdded, programs, snippets } from './clients.mjs'
 import { startMcp, Worker } from './mcp.mjs'
 import { baseUrl, checkModel, listModels, PRESETS, startModelEndpoint } from './model.mjs'
-import { newToken, Settings } from './settings.mjs'
+import { newToken, Settings, SPEECH_KEY } from './settings.mjs'
+import { readWords, SPEECH_SERVICES, speechTarget, transcribe } from './speech.mjs'
 import { testFeed, Updater } from './updater.mjs'
 import { translator } from './words.mjs'
 
@@ -25,7 +27,7 @@ const PAGES = {
 }
 const LINKS = new Set([
   'https://github.com/MiG-NJU/MiniSkydive', 'https://arxiv.org/abs/2612.35593', 'https://github.com/FunAudioLLM/SenseVoice',
-  'https://github.com/k2-fsa/sherpa-onnx', 'https://github.com/snakers4/silero-vad', 'https://github.com/CursorTouch/MacOS-MCP',
+  'https://github.com/k2-fsa/sherpa-onnx', 'https://github.com/QwenLM/Qwen3-ASR', 'https://github.com/snakers4/silero-vad', 'https://github.com/CursorTouch/MacOS-MCP',
   'https://github.com/CursorTouch/Windows-MCP', 'https://github.com/yinkaisheng/Python-UIAutomation-for-Windows',
   'https://www.electronjs.org', 'https://www.python.org',
 ])
@@ -68,9 +70,20 @@ const environment = () => ({
   SKYDIVE_CONTROL_TABLE: settings.values.controlTable ? '1' : '0',
 })
 
+/** Sends a recording to the chosen service. */
+function hear(audio) {
+  const { language, words, cloud } = settings.values.voice
+  return transcribe({ ...speechTarget(cloud), key: settings.key(SPEECH_KEY), language, words, fetch: net.fetch.bind(net) }, audio)
+}
+
+const speechEnvironment = () => {
+  const { language, engine, words } = settings.values.voice
+  return { APP_VOICE_LANGUAGE: language, APP_SPEECH_ENGINE: engine, APP_SPEECH_WORDS: JSON.stringify(words) }
+}
+
 async function launchAgent() {
   const { model, values: { voice } } = settings
-  const endpoint = await startModelEndpoint({ url: baseUrl(model), key: settings.key(model.id), thinking: model.thinking, fetch: net.fetch.bind(net) })
+  const endpoint = await startModelEndpoint({ url: baseUrl(model), key: settings.key(model.id), thinking: model.thinking, fetch: net.fetch.bind(net) }, hear)
   return {
     command: python(),
     args: [join(PYTHON_DIR, 'agent.py')],
@@ -80,7 +93,7 @@ async function launchAgent() {
       SKYDIVE_API_TOKEN: endpoint.token,
       SKYDIVE_MODEL: model.name,
       SKYDIVE_MCP_COORD_SPACE: model.coordSpace,
-      APP_VOICE_LANGUAGE: voice.language,
+      ...speechEnvironment(),
       APP_VOICE_DEVICE: voice.device,
     },
     close: endpoint.close,
@@ -98,6 +111,34 @@ function microphones() {
         }
       })
   })
+}
+
+let speechTest
+
+/** Lets the chosen recognition read a recorded sentence, with the same code as while talking. Downloads the engine if needed. */
+async function testSpeech() {
+  speechTest?.kill()
+  const endpoint = await startModelEndpoint({}, hear)
+  const recording = join(app.getPath('userData'), 'speech-check.wav')
+  writeFileSync(recording, readFileSync(join(UI, 'speech-check.wav'))) // Python cannot read inside the packed app
+  const child = spawn(python(), [join(PYTHON_DIR, 'agent.py'), 'hear', recording], {
+    env: { ...process.env, ...environment(), ...speechEnvironment(), SKYDIVE_API_BASE_URL: endpoint.url, SKYDIVE_API_TOKEN: endpoint.token }, windowsHide: true,
+  })
+  speechTest = child
+  let result
+  let stderr = ''
+  child.stderr.on('data', (data) => { stderr = (stderr + data).slice(-2000) })
+  createInterface({ input: child.stdout }).on('line', (line) => {
+    const event = JSON.parse(line)
+    if (event.type === 'state') window.webContents.send('speech', event.text)
+    else result = event
+  })
+  await new Promise((resolve) => { child.once('error', resolve).once('close', resolve) })
+  endpoint.close()
+  rmSync(recording, { force: true })
+  if (speechTest === child) speechTest = undefined
+  if (!result || result.type === 'error') throw new Error(result?.text ?? (stderr.trim().split('\n').at(-1) || word('speech.stopped')))
+  return { text: result.text, seconds: result.seconds }
 }
 
 // ---- talking and typing ----
@@ -256,6 +297,7 @@ function state() {
     platform: process.platform,
     version: app.getVersion(),
     presets: PRESETS,
+    speech: { services: SPEECH_SERVICES, hasKey: settings.key(SPEECH_KEY) !== '' },
     problem: settings.problem,
     missing: missing(),
     running: agent.running,
@@ -349,6 +391,16 @@ const HANDLERS = {
     push()
   },
   microphones,
+  testSpeech,
+  words: (text) => { settings.update({ voice: { words: readWords(text) } }); push() },
+  speechKey: (key) => { settings.setKey(SPEECH_KEY, String(key)); push() },
+  speechService(service) {
+    // A key and a model name belong to the service that they were typed in for.
+    if (service === settings.values.voice.cloud.service) return
+    settings.setKey(SPEECH_KEY, '')
+    settings.update({ voice: { cloud: { service, baseUrl: '', name: '' } } })
+    push()
+  },
   async permission(name) {
     if (!mac || !(name in PAGES)) return
     // Asking puts the app on the list, so that the user only has to switch it on.
@@ -459,6 +511,7 @@ if (!app.requestSingleInstanceLock()) {
   app.on('before-quit', (event) => {
     if (quitting) return
     quitting = true
+    speechTest?.kill()
     if (!agent?.running && !replace) return void mcp?.close()
     event.preventDefault() // the agent releases mouse and keyboard first
     mcp?.close()

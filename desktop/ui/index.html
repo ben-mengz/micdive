@@ -64,7 +64,19 @@
 
   <section id="voice">
     <h1 data-t="nav.voice"></h1>
-    <p class="quiet" data-t="voice.intro"></p>
+    <label><span data-t="voice.engine"></span>
+      <select data-setting="voice.engine"><option value="sensevoice" data-t="voice.sensevoice"></option><option value="qwen3" data-t="voice.qwen3"></option><option value="cloud" data-t="voice.cloud"></option></select></label>
+    <p id="engineWhy" class="quiet"></p>
+    <div id="cloud" hidden>
+      <label><span data-t="voice.service"></span><select id="speechService"></select></label>
+      <label><span data-t="model.address"></span><input id="speechUrl" data-setting="voice.cloud.baseUrl" spellcheck="false" autocomplete="off"></label>
+      <label><span data-t="model.key"></span><input id="speechKey" type="password" autocomplete="off"></label>
+      <label><span data-t="model.name"></span><input id="speechName" data-setting="voice.cloud.name" spellcheck="false" autocomplete="off"></label>
+    </div>
+    <label><span data-t="voice.words"></span><textarea id="words" rows="4" spellcheck="false"></textarea></label>
+    <p class="quiet" data-t="voice.wordsHint"></p>
+    <div class="row"><button type="button" id="testSpeech" class="primary" data-t="model.test"></button><span id="speechResult" class="quiet" role="status"></span></div>
+    <p class="quiet" data-t="voice.testHint"></p>
     <label><span data-t="voice.device"></span><select id="device"></select></label>
     <label><span data-t="voice.language"></span>
       <select data-setting="voice.language"><option value="" data-t="voice.auto"></option><option value="zh">中文</option><option value="en">English</option><option value="ja">日本語</option><option value="ko">한국어</option><option value="yue">粵語</option></select></label>

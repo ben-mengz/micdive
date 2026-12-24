@@ -9,7 +9,7 @@ Part of this repository
 MiniSkydive, https://github.com/MiG-NJU/MiniSkydive, commit 5af5911, Apache License 2.0
   Nie et al., arXiv:2612.35593. Screenshots, mouse and keyboard, the agent, the voice session and the MCP server in
   src/skydive_agent come from it. Changed here: mcp_server.py, actions/, agent/, api/, audio/__init__.py, config.py,
-  context/, types.py. New here: controls/, overlay/, voice.py and the folders dsh/ and desktop/.
+  context/, types.py. New here: audio/engines.py, controls/, overlay/, voice.py and the folders dsh/ and desktop/.
 MacOS-MCP, https://github.com/CursorTouch/MacOS-MCP, commit d3e4df7, MIT
   Reads the controls on macOS (src/skydive_agent/_vendor/macos_ax, unchanged).
 Windows-MCP, https://github.com/CursorTouch/Windows-MCP, commit 6c228e1, MIT
@@ -21,6 +21,9 @@ Downloaded at the first start, not part of this repository
 SenseVoice Small, https://github.com/FunAudioLLM/SenseVoice, by the FunASR / FunAudioLLM team of Alibaba Group
   The speech recognition model. FunASR Model Open Source License Agreement 1.1, which asks for this attribution:
   https://github.com/modelscope/FunASR/blob/main/MODEL_LICENSE. Used in the ONNX form published by the sherpa-onnx project.
+Qwen3-ASR 0.6B, https://github.com/QwenLM/Qwen3-ASR, by the Qwen team of Alibaba Cloud, Apache License 2.0
+  Speech recognition model, downloaded only if the user chooses it in the desktop app. ONNX form exported by
+  https://github.com/Wasser1462/Qwen3-ASR-onnx, published by the sherpa-onnx project.
 Silero VAD, https://github.com/snakers4/silero-vad, by the Silero Team, MIT
   The speech detection model.
 sherpa-onnx, https://github.com/k2-fsa/sherpa-onnx, Apache License 2.0, runs SenseVoice; ONNX Runtime, MIT, runs Silero VAD.
@@ -32,6 +35,8 @@ Electron, https://www.electronjs.org, MIT, with Chromium and Node.js; their lice
 Python, https://www.python.org, PSF License, in the build of https://github.com/astral-sh/python-build-standalone.
 The Python packages of dsh/requirements-voice.txt, each with its licence in its dist-info folder.
 Silero VAD (see above) comes with the installer; SenseVoice is downloaded at the first use.
+ui/speech-check.wav is synthetic speech: Piper, https://github.com/OHF-Voice/piper1-gpl, voice en_US-ljspeech-medium, trained on
+the LJ Speech Dataset (public domain).
 
 Ideas, no code or graphics
 --------------------------

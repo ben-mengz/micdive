@@ -1,7 +1,7 @@
 {
   "name": "micdive-desktop",
   "productName": "MicDive",
-  "version": "0.1.2",
+  "version": "0.1.3",
   "private": true,
   "description": "Talk or type, and it operates your computer. Other AI programs can use it over MCP.",
   "author": "Meng Zhao",

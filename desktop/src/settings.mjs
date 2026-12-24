@@ -9,7 +9,12 @@ export const DEFAULTS = {
   openAtLogin: false,
   models: [], // see MODEL
   activeModel: '',
-  voice: { language: '', device: '' },
+  voice: {
+    language: '', device: '',
+    engine: 'sensevoice', // sensevoice | qwen3 | cloud
+    cloud: { service: 'openai', baseUrl: '', name: '' }, // its key is stored under SPEECH_KEY
+    words: [], // names that the recognition should know
+  },
   controlTable: true,
   mcp: { enabled: true, port: 47821, token: '', approval: 'ask', alwaysAllowed: [], coordSpace: 'pixel' },
 }
@@ -17,7 +22,12 @@ export const DEFAULTS = {
 /** One API with one of its models. `test` is what the last test found, '' before it. */
 export const MODEL = { id: '', label: '', preset: 'custom', baseUrl: '', name: '', coordSpace: 'pixel', thinking: 'none', test: '' }
 
+/** Not an id of a model, those are hexadecimal. */
+export const SPEECH_KEY = 'speech'
+
 const CHOICES = {
+  'voice.engine': ['sensevoice', 'qwen3', 'cloud'],
+  'voice.cloud.service': ['openai', 'groq', 'siliconflow', 'custom'],
   language: ['en', 'zh'],
   coordSpace: ['pixel', 'normalized'],
   'mcp.coordSpace': ['pixel', 'normalized'],

@@ -168,6 +168,7 @@ async function connect(name, button) {
 const ORIGINS = [
   ['MiniSkydive', 'https://github.com/MiG-NJU/MiniSkydive', 'Apache-2.0'],
   ['SenseVoice', 'https://github.com/FunAudioLLM/SenseVoice', 'FunASR Model License', 'about.asr'],
+  ['Qwen3-ASR', 'https://github.com/QwenLM/Qwen3-ASR', 'Apache-2.0', 'about.asrChoice'],
   ['sherpa-onnx', 'https://github.com/k2-fsa/sherpa-onnx', 'Apache-2.0', 'about.sherpa'],
   ['Silero VAD', 'https://github.com/snakers4/silero-vad', 'MIT', 'about.vad'],
   ['MacOS-MCP', 'https://github.com/CursorTouch/MacOS-MCP', 'MIT', 'about.macos'],
@@ -175,6 +176,21 @@ const ORIGINS = [
   ['Python-UIAutomation-for-Windows', 'https://github.com/yinkaisheng/Python-UIAutomation-for-Windows', 'Apache-2.0', 'about.windows'],
   ['Electron', 'https://www.electronjs.org', 'MIT', 'about.shell'],
 ]
+
+const SPEECH_NAMES = { openai: 'OpenAI', groq: 'Groq', siliconflow: 'SiliconFlow (硅基流动)' }
+
+function drawVoice() {
+  const { engine, cloud, words } = state.settings.voice
+  const { services, hasKey } = state.speech
+  $('engineWhy').textContent = t(`voice.${engine}Why`)
+  $('cloud').hidden = engine !== 'cloud'
+  $('speechService').replaceChildren(...Object.keys(services).map((value) => element('option', { value, text: SPEECH_NAMES[value] ?? t('voice.custom') })))
+  $('speechService').value = cloud.service
+  $('speechUrl').placeholder = services[cloud.service].url || 'https://…/v1'
+  $('speechName').placeholder = services[cloud.service].model
+  $('speechKey').placeholder = hasKey ? t('model.keySaved') : ''
+  fill($('words'), words.join('\n'))
+}
 
 /** One line for what the updater is doing or why it cannot. */
 function drawUpdate() {
@@ -218,6 +234,7 @@ function draw(next) {
   if (document.activeElement !== $('hotkey')) $('hotkey').value = shortcut(state.settings.hotkey)
   drawTalk()
   drawModel()
+  drawVoice()
   drawPermissions()
   drawPrograms()
   drawUpdate()
@@ -302,6 +319,28 @@ function wire() {
     $('test').disabled = false
   })
 
+  const heard = (className, text) => Object.assign($('speechResult'), { className, textContent: text })
+  const saveSpeechKey = async () => {
+    if (!$('speechKey').value.trim()) return
+    await app.speechKey($('speechKey').value)
+    $('speechKey').value = ''
+  }
+  $('speechService').addEventListener('change', () => { $('speechService').blur(); app.speechService($('speechService').value) })
+  $('speechKey').addEventListener('change', saveSpeechKey)
+  $('words').addEventListener('change', () => { $('words').blur(); app.words($('words').value) })
+  app.onSpeech((text) => heard('quiet', label(text)))
+  $('testSpeech').addEventListener('click', async () => {
+    await saveSpeechKey()
+    $('testSpeech').disabled = true
+    heard('quiet', t('voice.testing'))
+    try {
+      const { text, seconds } = await app.testSpeech()
+      heard('good', t('voice.result', seconds.toFixed(1), text))
+    } catch (error) {
+      heard('bad', error.message)
+    }
+    $('testSpeech').disabled = false
+  })
   $('device').addEventListener('change', () => save({ voice: { device: $('device').value } }))
   $('autoUpdate').addEventListener('change', () => app.updates('auto', $('autoUpdate').checked))
   $('checkUpdate').addEventListener('click', () => app.updates('check'))

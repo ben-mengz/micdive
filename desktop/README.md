@@ -30,6 +30,22 @@ If macOS shows MicDive as allowed but MicDive says it is not: **Permissions**, *
 
 Closing the window leaves MicDive in the menu bar or the notification area; Quit ends it.
 
+## Speech recognition
+
+**Voice** has three to choose from. **Test** reads a recorded sentence with the chosen one.
+
+| | Where | Notes |
+| --- | --- | --- |
+| SenseVoice (default) | this computer | fast; 230 MB download |
+| Qwen3-ASR 0.6B | this computer | better with names and mixed Chinese and English; about 1 s more per sentence, 1.4 GB of memory, 1 GB more to download |
+| A service | OpenAI, Groq, SiliconFlow or another one with the same interface | your key; each sentence is sent there as a recording |
+
+**Your words** are names that are often misheard, such as Codex, SEM or kV. With the last two, SenseVoice still shows the words
+while you speak, and stands in if the chosen one fails.
+
+One comparison on synthetic speech, 4 processor cores: SenseVoice understood "Codex" as "Cds" and left it out of a Chinese
+sentence; Qwen3-ASR got it right in all three recordings, in 0.5 to 1.3 s each.
+
 ## Use it from Claude Code and other AI programs
 
 **Connect AI programs**, **Connect** beside Claude Code, Claude Desktop or Cursor. Restart that program and ask it, for
@@ -58,7 +74,7 @@ claude mcp add --scope user micdive -- "/Applications/MicDive.app/Contents/Resou
 
 ## Where things go
 
-- What you say is recognised on your computer. The words, screenshots and control lists go to the service you chose.
+- What you say is recognised on your computer, unless you choose a service for it. The words, screenshots and control lists go to the service you chose.
   Another program that uses MicDive sends what it sees to its own model.
 - API keys are encrypted with the keychain of macOS or the data protection of Windows, and only the app itself uses them.
 - The MCP server listens on this computer only (127.0.0.1), wants an access key, and refuses web pages.
@@ -100,6 +116,7 @@ npm run dist      # release/MicDive-<version>-mac-arm64.dmg or -win-x64.exe
 | `src/mcp.mjs` | the MCP server for other programs |
 | `src/updater.mjs` | updates from the GitHub releases (test: `MICDIVE_UPDATE_FEED=http://127.0.0.1:<port>/releases.json`) |
 | `scripts/sign-mac.mjs` | the signature on macOS |
+| `src/speech.mjs`, `../src/skydive_agent/audio/engines.py` | the speech recognition to choose from |
 | `src/clients.mjs` | connecting Claude Code, Claude Desktop, Cursor |
 | `python/agent.py` | the agent process: microphone on and off, typed tasks |
 | `python/stdio_bridge.py` | from a program that starts its MCP servers itself to the running app |

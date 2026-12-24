@@ -161,22 +161,26 @@ async function readBody(request) {
     if (size > BODY_LIMIT) throw new Error('request too large')
     chunks.push(chunk)
   }
-  return Buffer.concat(chunks).toString('utf8')
+  return Buffer.concat(chunks)
 }
 
-/** The endpoint for the agent. `target` as for `chat`. */
-export async function startModelEndpoint(target) {
+/** The endpoint for the agent. `target` as for `chat`; `hear(wav)` returns the text of a recording, if a service recognises speech. */
+export async function startModelEndpoint(target, hear) {
   const token = randomBytes(24).toString('base64url')
   const expected = Buffer.from(`Bearer ${token}`)
   const corrections = []
   const server = createServer(async (request, response) => {
     const given = Buffer.from(request.headers.authorization ?? '')
     if (given.length !== expected.length || !timingSafeEqual(given, expected)) return response.writeHead(401).end()
+    if (request.method === 'POST' && request.url === '/v1/audio/transcriptions' && hear) {
+      const [status, answer] = await readBody(request).then(hear).then((text) => [200, { text }], (error) => [502, { error: { message: error.cause?.message ?? error.message } }])
+      return response.writeHead(status, { 'content-type': 'application/json' }).end(JSON.stringify(answer))
+    }
     if (request.method !== 'POST' || request.url !== '/v1/chat/completions') return response.writeHead(404).end()
     const abort = new AbortController()
     response.on('close', () => abort.abort())
     try {
-      const upstream = await chat({ ...target, corrections, signal: abort.signal }, JSON.parse(await readBody(request)))
+      const upstream = await chat({ ...target, corrections, signal: abort.signal }, JSON.parse((await readBody(request)).toString('utf8')))
       response.writeHead(upstream.status, { 'content-type': upstream.headers.get('content-type') ?? 'application/json' })
       for await (const chunk of upstream.body) response.write(chunk)
       response.end()

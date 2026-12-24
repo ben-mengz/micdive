@@ -16,6 +16,7 @@ const WORDS = {
   'ask.no': ["Don't allow", '不允许'],
   'pill.text': ['{0} is operating your computer', '{0} 正在操作你的电脑'],
   'mcp.portTaken': ['Port {0} is used by another program. Choose another one.', '端口 {0} 已被其他程序占用，请换一个。'],
+  'speech.stopped': ['The test was stopped.', '测试已停止。'],
   'hotkey.taken': ['This shortcut cannot be used. Another program may have it.', '这个快捷键用不了，可能已被其他程序占用。'],
 }
 

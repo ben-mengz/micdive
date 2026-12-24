@@ -28,13 +28,13 @@ h2 { font-size: 14px; font-weight: 650; margin: 28px 0 8px; }
 p { margin: 0 0 14px; }
 .quiet { color: var(--soft); font-weight: 400; }
 
-button, input, select { font: inherit; color: inherit; }
+button, input, select, textarea { font: inherit; color: inherit; }
 main button { padding: 6px 14px; border: 1px solid var(--line); border-radius: 8px; background: var(--field); white-space: nowrap; }
 main button:hover { border-color: var(--soft); }
 main button:disabled { opacity: .5; }
 main button.primary { background: var(--ember); border-color: var(--ember); color: #fff; }
 main button.primary:hover { background: #a34326; }
-input:not([type=checkbox]), select { width: 100%; padding: 7px 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--field); }
+input:not([type=checkbox]), select, textarea { width: 100%; padding: 7px 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--field); }
 :focus-visible { outline: 2px solid var(--clay); outline-offset: 1px; }
 label { display: grid; grid-template-columns: 170px minmax(0, 1fr); align-items: center; gap: 14px; margin: 0 0 12px; }
 label.switch { display: flex; gap: 10px; }
@@ -82,3 +82,4 @@ ul.plain { padding-left: 18px; margin: 0 0 14px; } ul.plain li { margin-bottom: 
 .tabs button[aria-pressed=true] { border-color: var(--clay); color: var(--clay-text); font-weight: 600; }
 pre { margin: 0 0 10px; padding: 12px 14px; border-radius: 10px; background: var(--panel); font: 12px/1.6 ui-monospace, "Cascadia Mono", Consolas, monospace; white-space: pre-wrap; overflow-wrap: anywhere; user-select: text; max-height: 220px; overflow-y: auto; }
 a { color: var(--clay-text); }
+#words { resize: vertical; }
