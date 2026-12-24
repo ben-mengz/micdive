@@ -42,6 +42,7 @@ VOICE_RULES = """\
 **In this session:** `run_bash` is switched off; never plan or use it. When an action fails, `say` what failed. Do not open
 another program instead, and never say that something is done when its action failed."""
 ERROR_SHOWN_MS = 8000
+BAR_TITLE, BAR_WIDTH, BAR_HEIGHT = "Voice control", 640, 44
 PERMISSION_LIMIT_S = 300
 SETTINGS_PAGES = {
     "Accessibility": "Privacy_Accessibility", "Screen Recording": "Privacy_ScreenCapture", "Microphone": "Privacy_Microphone",
@@ -317,12 +318,16 @@ class StatusBar:
         import tkinter as tk
 
         self.updates: queue.Queue[tuple[str, str]] = queue.Queue()
-        self.root = tk.Tk()
-        if sys.platform == "darwin":  # no Dock icon, and the program in use stays in front
+        mac = sys.platform == "darwin"
+        if mac:
             import AppKit
 
+            in_use = AppKit.NSWorkspace.sharedWorkspace().frontmostApplication()
+        self.root = tk.Tk()
+        self.root.withdraw()  # macOS keeps the title bar of a window that was already shown
+        if mac:  # no Dock icon
             AppKit.NSApplication.sharedApplication().setActivationPolicy_(AppKit.NSApplicationActivationPolicyAccessory)
-        self.root.title("Voice control")
+        self.root.title(BAR_TITLE)
         self.root.overrideredirect(True)
         self.root.attributes("-topmost", True)
         frame = tk.Frame(self.root, bg="#16181d", padx=12, pady=7)
@@ -333,20 +338,44 @@ class StatusBar:
         self.text.pack(side="left", fill="x", expand=True)
         tk.Button(frame, text="Quit", command=lambda: commands.put("quit"), takefocus=0).pack(side="right")
         tk.Button(frame, text="Stop", command=lambda: commands.put("stop"), takefocus=0).pack(side="right", padx=6)
-        width, height = 640, 44
-        x, y = (self.root.winfo_screenwidth() - width) // 2, self.root.winfo_screenheight() - height - 60
-        place = f"{width}x{height}+{x}+{y}"
-        self.root.geometry(place)
-        self.root.after(100, self.root.geometry, place)  # macOS ignores it before a borderless window is shown
+        self.x = (self.root.winfo_screenwidth() - BAR_WIDTH) // 2
+        self.bottom = self.root.winfo_screenheight() - 60
+        if mac:  # above the Dock
+            screen = AppKit.NSScreen.screens()[0]
+            self.bottom = int(screen.frame().size.height - screen.visibleFrame().origin.y) - 12
+        self.height = BAR_HEIGHT
+        self._place()
+        self.root.deiconify()
+        self.root.update_idletasks()
+        self.root.attributes("-topmost", True)
+        self.root.after(100, self._place)  # macOS ignores it before a borderless window is shown
+        if mac:
+            self._raise()
+            self.root.after(150, self._raise)
+            if in_use:  # the program in use stays in front
+                in_use.activateWithOptions_(0)
         for part in (frame, self.state, self.text):
             part.bind("<ButtonPress-1>", self._grab)
             part.bind("<B1-Motion>", self._drag)
+
+    def _place(self, height: int | None = None) -> None:
+        """Puts the bar in its place. More text makes it grow upwards."""
+        self.height = height or self.height
+        self.root.geometry(f"{BAR_WIDTH}x{self.height}+{self.x}+{self.bottom - self.height}")
+
+    def _raise(self) -> None:
+        import AppKit
+
+        for window in AppKit.NSApplication.sharedApplication().windows():
+            if window.title() == BAR_TITLE:
+                window.orderFrontRegardless()
 
     def _grab(self, event: Any) -> None:
         self._from = (event.x_root - self.root.winfo_x(), event.y_root - self.root.winfo_y())
 
     def _drag(self, event: Any) -> None:
-        self.root.geometry(f"+{event.x_root - self._from[0]}+{event.y_root - self._from[1]}")
+        self.x, self.bottom = event.x_root - self._from[0], event.y_root - self._from[1] + self.height
+        self._place()
 
     def show(self, worker: threading.Thread) -> None:
         kind = ""
@@ -358,12 +387,14 @@ class StatusBar:
                 if kind == "state":
                     self.state.config(text=text)
                 elif kind in ("error", "needs"):  # may need several lines
-                    self.text.config(text=text, wraplength=430, justify="left")
-                    self.root.geometry(f"640x{max(44, self.text.winfo_reqheight() + 14)}")
+                    self.state.config(text="Problem" if kind == "error" else "Not allowed yet")
+                    self.text.config(text=text, wraplength=370, justify="left")
+                    self.root.update_idletasks()
+                    self._place(max(BAR_HEIGHT, self.text.winfo_reqheight() + 14))
                 elif kind == "ready":
                     self.state.config(text=text)
                     self.text.config(text="")
-                    self.root.geometry("640x44")
+                    self._place(BAR_HEIGHT)
                 elif kind in ("heard", "say"):
                     self.text.config(text=text if len(text) <= 60 else "…" + text[-59:])
             if worker.is_alive():
