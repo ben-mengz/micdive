@@ -335,9 +335,9 @@ class StatusBar:
         self.state = tk.Label(frame, text="Starting", bg="#16181d", fg="#6ee7a8", font=("TkDefaultFont", 11, "bold"))
         self.state.pack(side="left")
         self.text = tk.Label(frame, text="", bg="#16181d", fg="#f2f4f8", font=("TkDefaultFont", 11), anchor="w", padx=12)
-        self.text.pack(side="left", fill="x", expand=True)
         tk.Button(frame, text="Quit", command=lambda: commands.put("quit"), takefocus=0).pack(side="right")
         tk.Button(frame, text="Stop", command=lambda: commands.put("stop"), takefocus=0).pack(side="right", padx=6)
+        self.text.pack(side="left", fill="x", expand=True)  # last, so that the buttons keep their size
         self.x = (self.root.winfo_screenwidth() - BAR_WIDTH) // 2
         self.bottom = self.root.winfo_screenheight() - 60
         if mac:  # above the Dock
@@ -388,7 +388,7 @@ class StatusBar:
                     self.state.config(text=text)
                 elif kind in ("error", "needs"):  # may need several lines
                     self.state.config(text="Problem" if kind == "error" else "Not allowed yet")
-                    self.text.config(text=text, wraplength=370, justify="left")
+                    self.text.config(text=text, wraplength=325, justify="left")
                     self.root.update_idletasks()
                     self._place(max(BAR_HEIGHT, self.text.winfo_reqheight() + 14))
                 elif kind == "ready":
