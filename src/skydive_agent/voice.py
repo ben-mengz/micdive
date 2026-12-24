@@ -18,9 +18,11 @@ import os
 import queue
 import re
 import struct
+import subprocess
 import sys
 import tempfile
 import threading
+import time
 import urllib.request
 from pathlib import Path
 from typing import Any, AsyncIterator
@@ -36,7 +38,11 @@ SILERO_URLS = tuple(
     f"https://{host}/deepghs/silero-vad-onnx/resolve/main/silero_vad.onnx" for host in ("huggingface.co", "hf-mirror.com")
 )
 SILERO_SHA256 = "2623a2953f6ff3d2c1e61740c6cdb7168133479b267dfef114a4a3cc5bdd788f"
-ERROR_SHOWN_MS = 5000
+VOICE_RULES = """\
+**In this session:** `run_bash` is switched off; never plan or use it. When an action fails, `say` what failed. Do not open
+another program instead, and never say that something is done when its action failed."""
+ERROR_SHOWN_MS = 8000
+SILENCE_LIMIT_S = 5
 _events = sys.stdout
 
 
@@ -59,6 +65,44 @@ def ensure_silero() -> str:
         except Exception as exc:
             print(f"Speech detector not loaded from {url}: {exc}", file=sys.stderr)
     return ""
+
+
+def responsible_app(processes: str, pid: int) -> str:
+    """The app that macOS asks about: the outermost one that `pid` runs under. `processes`: output of `ps -axo pid=,ppid=,comm=`."""
+    table = {int(row[0]): (int(row[1]), row[2]) for row in (line.split(None, 2) for line in processes.splitlines()) if len(row) == 3}
+    app = ""
+    while pid in table:
+        pid, path = table[pid]
+        if ".app/" in path:
+            app = path.split(".app/")[0].rsplit("/", 1)[-1]
+    return app
+
+
+def missing_permissions() -> str:
+    """What the user has to allow on macOS before anything can work, or nothing. Also makes macOS ask for it."""
+    if sys.platform != "darwin":
+        return ""
+    import ApplicationServices
+    import Quartz
+
+    from .actions.executor import check_macos_permissions
+
+    granted = check_macos_permissions()
+    missing = []
+    if not granted["accessibility"]:
+        missing.append("Accessibility")
+        ApplicationServices.AXIsProcessTrustedWithOptions({ApplicationServices.kAXTrustedCheckOptionPrompt: True})
+    if not granted["screen_recording"]:
+        missing.append("Screen Recording")
+        Quartz.CGRequestScreenCaptureAccess()
+    if not missing:
+        return ""
+    processes = subprocess.run(["ps", "-axo", "pid=,ppid=,comm="], capture_output=True, text=True).stdout
+    app = responsible_app(processes, os.getpid()) or "the program that runs dsh"
+    return (
+        f"macOS does not let {app} control the computer yet. In System Settings, Privacy & Security, switch on {app} under "
+        f"{' and '.join(missing)}. Then quit {app}, open it again and start voice control once more."
+    )
 
 
 def drop_bracketed_no_proxy() -> None:
@@ -165,6 +209,7 @@ def make_config(runs_dir: str) -> Any:
     cfg.agent.act_while_speaking = True
     cfg.agent.allow_slow_bash = False
     cfg.agent.proactive_screen_watch = False
+    cfg.agent.extra_instructions = VOICE_RULES
     cfg.agent.coord_space = os.environ.get("SKYDIVE_MCP_COORD_SPACE") or "pixel"
     return cfg
 
@@ -174,18 +219,34 @@ async def run(report: Any, commands: "queue.Queue[str]") -> None:
     from .api.skydive_session import SkydiveAppSession
 
     with tempfile.TemporaryDirectory(prefix="click-by-number-", ignore_cleanup_errors=True) as runs_dir:
+        missing = missing_permissions()
+        if missing:
+            raise PermissionError(missing)
         report("state", text="Preparing speech recognition")
         base = SkyDiveRuntime(await asyncio.to_thread(make_config, runs_dir))
         await base.asr.prewarm()
         client = LocalClient(report)
         session = SkydiveAppSession(client, base)
+
+        async def stop_when_refused(event: Any) -> None:
+            if event.type == "action.result" and "Accessibility permission" in (event.data.get("error") or ""):
+                report("error", text=missing_permissions() or event.data["error"])
+                client.close()
+
+        session.runtime.on_event(stop_when_refused)
         client.post("session.create", modes=["drive"], mode="drive", live=True)
         client.post("live.start")
 
         async def listen() -> None:
             wav = os.environ.get("SKYDIVE_VOICE_WAV")
             ready = False
+            started = time.monotonic()
+            silent = not wav  # a microphone that macOS refuses delivers zeros instead of an error
             async for pcm in recording(wav) if wav else microphone():
+                if silent and any(pcm):
+                    silent = False
+                elif silent and time.monotonic() - started > SILENCE_LIMIT_S:
+                    raise RuntimeError("The microphone delivers no sound. Is it allowed for this program, and switched on?")
                 if not ready:
                     ready = True
                     report("ready", text="Listening")
@@ -207,7 +268,7 @@ async def run(report: Any, commands: "queue.Queue[str]") -> None:
             try:
                 await work
             except Exception as exc:
-                report("error", text=f"{type(exc).__name__}: {exc}")
+                report("error", text=str(exc) or type(exc).__name__)
                 client.close()
 
         helpers = [asyncio.create_task(watched(listen())), asyncio.create_task(watched(obey()))]
@@ -228,6 +289,11 @@ class StatusBar:
 
         self.updates: queue.Queue[tuple[str, str]] = queue.Queue()
         self.root = tk.Tk()
+        if sys.platform == "darwin":  # no Dock icon, and the program in use stays in front
+            import AppKit
+
+            AppKit.NSApplication.sharedApplication().setActivationPolicy_(AppKit.NSApplicationActivationPolicyAccessory)
+        self.root.title("Voice control")
         self.root.overrideredirect(True)
         self.root.attributes("-topmost", True)
         frame = tk.Frame(self.root, bg="#16181d", padx=12, pady=7)
@@ -240,7 +306,9 @@ class StatusBar:
         tk.Button(frame, text="Stop", command=lambda: commands.put("stop"), takefocus=0).pack(side="right", padx=6)
         width, height = 640, 44
         x, y = (self.root.winfo_screenwidth() - width) // 2, self.root.winfo_screenheight() - height - 60
-        self.root.geometry(f"{width}x{height}+{x}+{y}")
+        place = f"{width}x{height}+{x}+{y}"
+        self.root.geometry(place)
+        self.root.after(100, self.root.geometry, place)  # macOS ignores it before a borderless window is shown
         for part in (frame, self.state, self.text):
             part.bind("<ButtonPress-1>", self._grab)
             part.bind("<B1-Motion>", self._drag)
@@ -260,7 +328,10 @@ class StatusBar:
                 kind, text = self.updates.get_nowait()
                 if kind in ("state", "ready"):
                     self.state.config(text=text)
-                elif kind in ("heard", "say", "error"):
+                elif kind == "error":  # may need several lines
+                    self.text.config(text=text, wraplength=430, justify="left")
+                    self.root.geometry(f"640x{max(44, self.text.winfo_reqheight() + 14)}")
+                elif kind in ("heard", "say"):
                     self.text.config(text=text if len(text) <= 60 else "…" + text[-59:])
             if worker.is_alive():
                 self.root.after(80, tick)
@@ -297,7 +368,7 @@ def main() -> None:
         try:
             asyncio.run(run(report, commands))
         except Exception as exc:
-            report("error", text=f"{type(exc).__name__}: {exc}")
+            report("error", text=str(exc) or type(exc).__name__)
 
     threading.Thread(target=read_stdin, daemon=True).start()
     worker = threading.Thread(target=work, daemon=True)

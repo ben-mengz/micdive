@@ -184,6 +184,7 @@ class AgentConfig:
     # Voice: go on with the running task while the user talks (unless they take something back), and add what they say
     # to it. Off: every new utterance pauses the task and then replaces it.
     act_while_speaking: bool = False
+    extra_instructions: str = ""  # added at the end of the system prompt
     # Slow-model memory recall & controlled bash tool loop
     allow_slow_bash: bool = True
     slow_bash_timeout_s: float = 30.0

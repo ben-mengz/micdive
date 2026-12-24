@@ -79,7 +79,14 @@ function addVoice(ctx, config, env) {
       description: 'Voice control: talk, and the agent operates your desktop while you speak. Again to end.',
       async handler({ agent }) {
         const model = agent.model.current()
-        if (!model && !voice.running) return { kind: 'error', text: 'Choose a model for this session first.' }
+        if (!voice.running) {
+          if (!model) return { kind: 'error', text: 'Choose a model for this session first.' }
+          const { inputModalities } = await inner.llm.resolveModelInfo(model.provider, model.model)
+          if (!inputModalities?.includes('image')) {
+            return { kind: 'error', text: `The model ${model.model} is set up without image input, so it would not see the screen. `
+              + 'Switch image input on in the settings of this model, or choose another model.' }
+          }
+        }
         return voice.toggle(model && { provider: model.provider, model: model.model })
       },
     })

@@ -61,6 +61,8 @@ keeps up better.)
   recognised words and screenshots go to the model chosen in the dsh session, without separate key or account.
 - The first start downloads the speech recognition, about 230 MB.
 - It answers in writing on the bar, not with a voice.
+- The model needs image input. Without it, or without the permissions of macOS, `/talk` says what is missing and does not
+  start.
 - macOS asks for the microphone as well. Debian and Ubuntu need `libportaudio2`, and `python3-tk` for the bar.
 - While you talk, the agent of the chat cannot operate the desktop, so that two do not pull the same mouse.
 - dsh keeps the screenshots of a voice session in `$DSH_HOME/attachments`.
@@ -185,7 +187,8 @@ In the web interface of dsh, the question before the first use and the Stop butt
 
 ## Known limits
 
-- Voice has not been tried with a real microphone or a real voice, nor on Windows and macOS. In a noisy room it may act on
+- Voice has not been tried with a real microphone or a real voice, nor on Windows. A first try on macOS failed because Accessibility was not allowed: the agent
+  opened other programs instead of saying so. Since 0.2.1 it does not start in that case; macOS is not yet tested again. In a noisy room it may act on
   what others say.
 - A sentence spoken without any pause is mostly carried out after it ends.
 - In a new, empty session dsh does not show the answer of `/talk`; look at the bar.

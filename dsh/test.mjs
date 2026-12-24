@@ -8,7 +8,7 @@ import { apply, Config, findUv, serverCommand } from './index.mjs'
 import { startModelBridge } from './model-bridge.mjs'
 import { VoiceControl } from './voice.mjs'
 
-function fakeHost({ outcome = 'allowed-once', mode = 'workspace-write', approval = true } = {}) {
+function fakeHost({ outcome = 'allowed-once', mode = 'workspace-write', approval = true, inputModalities = ['text', 'image'] } = {}) {
   const host = { asked: 0, gate: undefined, mounted: undefined }
   const services = {
     sandboxPolicy: { resolve: () => ({ mode }) },
@@ -22,7 +22,7 @@ function fakeHost({ outcome = 'allowed-once', mode = 'workspace-write', approval
       host.gate = earlier ? (exec, next) => earlier(exec, () => listener(exec, next)) : listener
     },
     effect: () => {},
-    inject: (_names, use) => use({ ...host.ctx, commands: { register: (command) => { host.talk = command } } }),
+    inject: (_names, use) => use({ ...host.ctx, llm: { resolveModelInfo: async () => ({ inputModalities }) }, commands: { register: (command) => { host.talk = command } } }),
     plugin: (_module, config) => { host.mounted = config; return { await: async () => {} } },
   }
   return host
@@ -182,6 +182,14 @@ test('/talk needs a model', async () => {
   const host = fakeHost()
   await apply(host.ctx, config())
   assert.equal((await host.talk.handler({ agent: { model: { current: () => undefined } } })).kind, 'error')
+})
+
+test('/talk refuses a model that gets no pictures', async () => {
+  const host = fakeHost({ inputModalities: ['text'] })
+  await apply(host.ctx, config())
+  const { kind, text } = await host.talk.handler({ agent: { model: { current: () => ({ provider: 'p', model: 'blind' }) } } })
+  assert.equal(kind, 'error')
+  assert.match(text, /blind is set up without image input/)
 })
 
 test('the agent keeps off the desktop while the user controls it by voice', { skip: process.platform === 'win32' }, async () => {

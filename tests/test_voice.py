@@ -96,3 +96,21 @@ def test_no_proxy_entry_that_httpx_rejects_is_dropped(monkeypatch):
     monkeypatch.setenv("NO_PROXY", "localhost,::1,[::1]")
     voice.drop_bracketed_no_proxy()
     assert os.environ["NO_PROXY"] == "localhost,::1"
+
+
+def test_names_the_outermost_app():
+    processes = """\
+    1     0 /sbin/launchd
+  100     1 /Applications/Some Chat.app/Contents/MacOS/Some Chat
+  200   100 /Applications/Some Chat.app/Contents/Frameworks/Helper.app/Contents/MacOS/Helper
+  300   200 /Users/me/.local/bin/uv
+  400   300 /Users/me/python/bin/python3.12
+"""
+    assert voice.responsible_app(processes, 400) == "Some Chat"
+    assert voice.responsible_app(processes, 1) == ""
+
+
+def test_the_voice_rules_reach_the_model(tmp_path):
+    session = make_session(tmp_path, True)
+    session.runtime.cfg.agent.extra_instructions = voice.VOICE_RULES
+    assert session.runtime._system_prompt().endswith(voice.VOICE_RULES)

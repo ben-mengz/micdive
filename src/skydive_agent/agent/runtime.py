@@ -324,7 +324,9 @@ class SkyDiveRuntime:
         return self.memory.set_system_prompt(self._system_prompt())
 
     def _system_prompt(self) -> str:
-        return build_system_prompt(self._resolved_target(), control_table=self.controls is not None)
+        prompt = build_system_prompt(self._resolved_target(), control_table=self.controls is not None)
+        extra = self.cfg.agent.extra_instructions
+        return f"{prompt}\n\n{extra}" if extra else prompt
 
     def _controls_wanted(self) -> bool:
         """The control table describes this computer, so the executor has to drive this computer."""
