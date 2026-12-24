@@ -183,6 +183,9 @@ class Drop:
             self._left = now
             self._size.target = 0
 
+    def calm(self, now: float) -> bool:
+        return self.mode == "listening" and self._loud < 0.05 and self._left is None and now - self._changed > 1
+
     def gone(self, now: float) -> bool:
         return self._left is not None and now - self._left > 0.35
 

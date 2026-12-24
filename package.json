@@ -1,6 +1,6 @@
 {
   "name": "micdive",
-  "version": "0.3.0",
+  "version": "0.3.1",
   "private": true,
   "description": "MicDive: Skydive-style computer use for DeepSeek Harness, built on MiniSkydive: talk, and it acts while you speak. Lists the buttons and fields of the window in front with numbers, so the model clicks #12 instead of guessing pixels, and reads every changed field back. macOS, Windows, Linux.",
   "keywords": [

@@ -47,6 +47,16 @@ def test_what_was_said_stays_while_it_works_then_it_listens_again():
     assert (drop.mode, drop.lines) == ("listening", ["Listening"])
 
 
+def test_it_is_calm_only_in_silence():
+    drop = look.Drop(1)
+    drop.tell("ready", "Listening", 0)
+    run(drop, 0, 2)
+    assert drop.calm(2)
+    drop.level = 0.8
+    run(drop, 2, 0.2)
+    assert not drop.calm(2.2)
+
+
 def test_the_end_of_long_speech_is_shown():
     face = look.font_for("a", 14)
     text = look.newest("one two three " * 20 + "last", face, 100)

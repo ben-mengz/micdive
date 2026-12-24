@@ -8,6 +8,7 @@ import time
 from typing import Any
 
 FRAME_S = 1 / 30
+CALM_FRAME_S = 1 / 15  # while nobody speaks and nothing happens
 ERROR_SHOWN_S = 8.0
 
 
@@ -81,7 +82,8 @@ class VoiceOverlay:
                 else:
                     half = self.halo.size / 2
                     self.glow.draw(picture, self.halo.x - half, self.halo.y - half, [])
-                time.sleep(max(0.002, FRAME_S - (time.monotonic() - now)))
+                calm = picture is None and not grabbed and not aside and self.drop.calm(now)
+                time.sleep(max(0.002, (CALM_FRAME_S if calm else FRAME_S) - (time.monotonic() - now)))
         finally:
             self.screen.close()
 
