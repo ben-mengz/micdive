@@ -91,3 +91,25 @@ def test_it_steps_aside_before_a_click():
         await asyncio.wait_for(waiting, 0.1)
 
     asyncio.run(scenario())
+
+
+def test_windows_hides_interactive_surface_before_ack():
+    from unittest.mock import Mock
+    from skydive_agent.overlay.screen import WindowsWindow
+    bar = WindowsWindow.__new__(WindowsWindow)
+    bar.clickable = bar.shown = True
+    bar.screen, bar.id = Mock(), 17
+    bar.draw(None, 0, 0, [])
+    bar.screen.user.ShowWindow.assert_called_once_with(17, 0)
+    assert not bar.shown
+
+
+def test_overlay_timeout_blocks_action():
+    import asyncio
+    import pytest
+    from skydive_agent.overlay import VoiceOverlay
+    overlay = VoiceOverlay.__new__(VoiceOverlay)
+    overlay.aside = overlay._is_aside = False
+    with pytest.raises(TimeoutError):
+        asyncio.run(overlay.step_aside(True))
+    assert not overlay.aside
