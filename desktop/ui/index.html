@@ -19,6 +19,7 @@
 </nav>
 <main>
   <p id="problem" class="notice" hidden></p>
+  <p id="newVersion" class="notice" hidden><span></span> <button type="button" class="primary" data-t="updates.install"></button></p>
 
   <section id="talk">
     <div class="stage">
@@ -78,6 +79,8 @@
     <ul id="grants"></ul>
     <p class="quiet" data-t="permissions.restart"></p>
     <button type="button" id="restart" data-t="permissions.restartNow"></button>
+    <p class="quiet" data-t="permissions.resetHint"></p>
+    <button type="button" id="reset" data-t="permissions.reset"></button>
   </section>
 
   <section id="programs">
@@ -115,6 +118,10 @@
     <label class="switch"><input type="checkbox" data-setting="openAtLogin"><span data-t="general.login"></span></label>
     <label class="switch"><input type="checkbox" data-setting="controlTable"><span data-t="general.table"></span></label>
     <p class="quiet" data-t="general.tableHint"></p>
+    <h2 data-t="updates.title"></h2>
+    <label class="switch"><input type="checkbox" id="autoUpdate"><span data-t="updates.auto"></span></label>
+    <div class="row"><button type="button" id="checkUpdate" data-t="updates.check"></button><button type="button" id="notes" data-t="updates.notes" hidden></button></div>
+    <p id="updateState" class="quiet" role="status"></p>
   </section>
 
   <section id="about">

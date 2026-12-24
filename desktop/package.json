@@ -1,7 +1,7 @@
 {
   "name": "micdive-desktop",
   "productName": "MicDive",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "private": true,
   "description": "Talk or type, and it operates your computer. Other AI programs can use it over MCP.",
   "author": "Meng Zhao",
@@ -36,6 +36,7 @@
       "target": ["dmg"],
       "category": "public.app-category.productivity",
       "identity": "-",
+      "sign": "scripts/sign-mac.mjs",
       "hardenedRuntime": false,
       "gatekeeperAssess": false,
       "minimumSystemVersion": "14.0",

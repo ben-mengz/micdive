@@ -11,6 +11,7 @@ import { connect, isAdded, programs, snippets } from './clients.mjs'
 import { startMcp, Worker } from './mcp.mjs'
 import { baseUrl, checkModel, listModels, PRESETS, startModelEndpoint } from './model.mjs'
 import { newToken, Settings } from './settings.mjs'
+import { testFeed, Updater } from './updater.mjs'
 import { translator } from './words.mjs'
 
 const HERE = dirname(fileURLToPath(import.meta.url))
@@ -36,6 +37,8 @@ let settings
 let agent
 let mcp
 let mcpError = ''
+let updater
+let replace // the last step of an update, run after the agent has stopped
 let label = ''
 let quitting = false
 const log = []
@@ -258,6 +261,7 @@ function state() {
     running: agent.running,
     listening: agent.listening,
     label: agent.running ? label : '',
+    update: updater.state,
     log,
     permissions: permissions(),
     misplaced: mac && app.isPackaged && !app.isInApplicationsFolder(),
@@ -281,6 +285,7 @@ function push() {
     ...(agent.running || mcp?.active ? [{ label: word('stop'), click: () => { agent.stop(); mcp?.stop() } }] : []),
     { type: 'separator' },
     { label: word('open'), click: () => show() },
+    ...(updater.state.latest ? [{ label: word('update', updater.state.latest), click: () => show('general') }] : []),
     { label: word('quit'), click: () => app.quit() },
   ]))
 }
@@ -354,6 +359,21 @@ const HANDLERS = {
     }
     await shell.openExternal(`x-apple.systempreferences:com.apple.preference.security?${PAGES[name]}`)
   },
+  /** For entries that belong to an older signature of MicDive: macOS shows them as switched on and does not accept them. */
+  async resetPermissions() {
+    if (!mac || !app.isPackaged) return
+    for (const service of ['Accessibility', 'ScreenCapture', 'Microphone']) {
+      await new Promise((resolve, reject) => execFile('/usr/bin/tccutil', ['reset', service, 'org.edmore.micdive'], (error, _out, text) => (error ? reject(new Error(text || error.message)) : resolve())))
+    }
+    app.relaunch()
+    app.quit()
+  },
+  async updates(what, value) {
+    if (what === 'check') await updater.check({ manual: true })
+    if (what === 'auto') await updater.setAutoCheck(value)
+    if (what === 'notes') await shell.openExternal(updater.state.notesUrl)
+    if (what === 'install') await installUpdate()
+  },
   restart: () => { app.relaunch(); app.quit() },
   copy: (name) => { clipboard.writeText(state().mcp.snippets[name] ?? '') },
   async connect(name) {
@@ -365,6 +385,31 @@ const HANDLERS = {
     await restartMcp()
   },
   link: (url) => { if (LINKS.has(url)) shell.openExternal(url) },
+}
+
+// ---- updates ----
+
+const CHECK_EVERY = 6 * 60 * 60 * 1000
+
+async function startUpdater() {
+  updater = new Updater({
+    version: app.getVersion(), packaged: app.isPackaged, exe: app.getPath('exe'), dataDir: app.getPath('userData'),
+    fetch: net.fetch.bind(net), feed: testFeed(process.env.MICDIVE_UPDATE_FEED),
+  })
+  await updater.init()
+  updater.on('state', push)
+  const check = () => { if (updater.state.autoCheck) updater.check() }
+  setTimeout(check, 10000)
+  setInterval(check, CHECK_EVERY)
+}
+
+/** The user pressed the button: download, verify, and quit for the exchange. */
+async function installUpdate() {
+  if (updater.busy || replace) return
+  if (updater.state.phase === 'available') await updater.download()
+  if (updater.state.phase !== 'ready') return
+  replace = await updater.prepare().catch(() => undefined) // the reason is in updater.state
+  if (replace) app.quit()
 }
 
 function createWindow() {
@@ -383,6 +428,16 @@ function createWindow() {
     event.preventDefault()
     window.hide()
   })
+}
+
+async function finish() {
+  if (agent.running) await agent.end()
+  try {
+    await replace?.()
+  } catch (error) {
+    updater.failed(error) // the old version stays and comes back
+    app.relaunch()
+  }
 }
 
 function menu() {
@@ -404,10 +459,10 @@ if (!app.requestSingleInstanceLock()) {
   app.on('before-quit', (event) => {
     if (quitting) return
     quitting = true
-    if (!agent?.running) return void mcp?.close()
+    if (!agent?.running && !replace) return void mcp?.close()
     event.preventDefault() // the agent releases mouse and keyboard first
     mcp?.close()
-    agent.end().finally(() => app.quit())
+    finish().finally(() => app.quit())
   })
   app.whenReady().then(async () => {
     mkdirSync(app.getPath('userData'), { recursive: true })
@@ -437,6 +492,7 @@ if (!app.requestSingleInstanceLock()) {
         }
       })
     }
+    await startUpdater()
     menu()
     createWindow()
     const icon = nativeImage.createFromPath(join(UI, mac ? 'trayTemplate.png' : 'tray.png'))

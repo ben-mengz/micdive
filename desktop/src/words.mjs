@@ -4,6 +4,7 @@ const WORDS = {
   end: ['End', '结束'],
   stop: ['Stop', '停止'],
   open: ['Open MicDive', '打开 MicDive'],
+  update: ['Update to {0}…', '更新到 {0}…'],
   quit: ['Quit', '退出'],
   'ask.title': ['{0} wants to operate your computer', '{0} 想操作你的电脑'],
   'ask.detail': [

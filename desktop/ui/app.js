@@ -176,6 +176,24 @@ const ORIGINS = [
   ['Electron', 'https://www.electronjs.org', 'MIT', 'about.shell'],
 ]
 
+/** One line for what the updater is doing or why it cannot. */
+function drawUpdate() {
+  const { update } = state
+  const known = update.phase === 'available' || update.phase === 'ready'
+  const size = Math.round(update.size / 1e6)
+  const text = !update.supported ? t(update.reason) : update.error ? t(update.error)
+    : { available: () => t('updates.available', update.latest, size), downloading: () => t('updates.downloading', update.latest, update.percent), preparing: () => t('updates.installing', update.latest) }[update.phase]?.()
+      ?? t(`updates.${update.phase}`, update.latest)
+  $('updateState').textContent = text
+  $('updateState').className = update.error ? 'bad' : 'quiet'
+  $('autoUpdate').checked = update.autoCheck
+  for (const id of ['autoUpdate', 'checkUpdate']) $(id).disabled = !update.supported
+  $('notes').hidden = !update.notesUrl
+  $('newVersion').hidden = !known && !['downloading', 'preparing', 'installing'].includes(update.phase)
+  $('newVersion').firstElementChild.textContent = text
+  $('newVersion').lastElementChild.hidden = !known || !update.size
+}
+
 function drawAbout() {
   $('version').textContent = state.version
   $('origins').replaceChildren(...ORIGINS.map(([name, url, licence, what]) => element('li', {},
@@ -202,6 +220,7 @@ function draw(next) {
   drawModel()
   drawPermissions()
   drawPrograms()
+  drawUpdate()
   drawAbout()
 }
 
@@ -284,6 +303,11 @@ function wire() {
   })
 
   $('device').addEventListener('change', () => save({ voice: { device: $('device').value } }))
+  $('autoUpdate').addEventListener('change', () => app.updates('auto', $('autoUpdate').checked))
+  $('checkUpdate').addEventListener('click', () => app.updates('check'))
+  $('notes').addEventListener('click', () => app.updates('notes'))
+  $('newVersion').lastElementChild.addEventListener('click', () => app.updates('install'))
+  $('reset').addEventListener('click', () => app.resetPermissions())
   $('restart').addEventListener('click', () => app.restart())
   $('copy').addEventListener('click', async () => {
     await app.copy(format)

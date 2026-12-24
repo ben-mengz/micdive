@@ -21,7 +21,14 @@ same agent in `../src`. Status: first version, see [Tested](#tested).
 The window is in English; Chinese is under General, Language.
 
 Say "stop", or press Esc, to interrupt; Esc twice ends it. The first time, the speech recognition is downloaded (about
-230 MB). Closing the window leaves MicDive in the menu bar or the notification area; Quit ends it.
+230 MB). 
+**Updates**: MicDive looks for a new version on the [release page](https://github.com/ben-mengz/micdive/releases) at start and
+every 6 hours, shows it, and installs it when you press **Update and restart**. It installs only a file with the published
+checksum; on macOS it must also carry the same signature as the installed app. Switch it off under **General**.
+
+If macOS shows MicDive as allowed but MicDive says it is not: **Permissions**, **Ask again from the start**.
+
+Closing the window leaves MicDive in the menu bar or the notification area; Quit ends it.
 
 ## Use it from Claude Code and other AI programs
 
@@ -66,7 +73,9 @@ the page **About** of the app. Not a product of OpenAI, Anthropic or the MiniSky
 
 ## Build
 
-Node 22.12 or later. Each installer is built on its own system; there is no signing certificate.
+Node 22.12 or later. Each installer is built on its own system. There is no paid certificate. On the Mac that builds the
+releases, `node scripts/sign-mac.mjs` makes a key once; with it every version has the same signature, so that macOS can keep the
+permissions after an update.
 
 ```sh
 cd desktop
@@ -82,6 +91,8 @@ npm run dist      # release/MicDive-<version>-mac-arm64.dmg or -win-x64.exe
 | `src/main.mjs` | window, tray, shortcut, everything tied together |
 | `src/model.mjs` | the APIs: list, test, and the endpoint through which the agent uses them |
 | `src/mcp.mjs` | the MCP server for other programs |
+| `src/updater.mjs` | updates from the GitHub releases (test: `MICDIVE_UPDATE_FEED=http://127.0.0.1:<port>/releases.json`) |
+| `scripts/sign-mac.mjs` | the signature on macOS |
 | `src/clients.mjs` | connecting Claude Code, Claude Desktop, Cursor |
 | `python/agent.py` | the agent process: microphone on and off, typed tasks |
 | `python/stdio_bridge.py` | from a program that starts its MCP servers itself to the running app |

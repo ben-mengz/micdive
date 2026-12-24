@@ -1,6 +1,6 @@
 const { contextBridge, ipcRenderer } = require('electron')
 
-const NAMES = ['state', 'talk', 'type', 'stop', 'end', 'save', 'addModel', 'updateModel', 'removeModel', 'key', 'listModels', 'testModel', 'microphones', 'permission', 'restart', 'copy', 'connect', 'newToken', 'link']
+const NAMES = ['state', 'talk', 'type', 'stop', 'end', 'save', 'addModel', 'updateModel', 'removeModel', 'key', 'listModels', 'testModel', 'microphones', 'permission', 'resetPermissions', 'updates', 'restart', 'copy', 'connect', 'newToken', 'link']
 
 async function call(name, ...args) {
   const { value, error } = await ipcRenderer.invoke(name, ...args)

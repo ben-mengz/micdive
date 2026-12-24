@@ -48,6 +48,7 @@ details { margin-top: 24px; }
 summary { color: var(--soft); margin-bottom: 14px; }
 .notice { background: color-mix(in srgb, var(--clay) 14%, var(--ground)); border-radius: 10px; padding: 10px 14px; }
 #problem { margin: 20px 40px 0; }
+main > .notice { margin: 16px 40px 0; }
 .good { color: #3c7a4a; } .bad { color: var(--clay-text); }
 @media (prefers-color-scheme: dark) { .good { color: #8cc99a; } }
 
