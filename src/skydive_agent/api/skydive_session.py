@@ -1079,7 +1079,10 @@ class SkydiveAppSession:
         self._tasks[tid] = rec
         await self.emit("task.updated", **rec)
         await self.set_label("Working", detail="Action")
-        await self.runtime.submit_text(_join_spoken(self._spoken) if self._spoken else goal, source=source, wait=False)
+        await self.runtime.submit_text(
+            _join_spoken(self._spoken) if self._spoken else goal, source=source, wait=False,
+            continuing_voice=len(self._spoken) > 1,
+        )
 
     def _cancel_partial_asr(self) -> None:
         t = self._partial_asr_task

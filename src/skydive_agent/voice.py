@@ -246,6 +246,8 @@ def make_config(runs_dir: str) -> Any:
     cfg.asr.mode = "local"
     cfg.vad.silero_model_path = ensure_silero()
     cfg.agent.dry_run = False
+    # A partial transcript and the final goal must never both actuate a switch.
+    cfg.agent.early_action_on_partial = False
     cfg.agent.act_while_speaking = True
     cfg.agent.allow_slow_bash = False
     cfg.agent.proactive_screen_watch = False
@@ -268,6 +270,8 @@ async def run(report: Any, commands: "queue.Queue[str]", bar: Any = None) -> Non
         session = SkydiveAppSession(client, base)
 
         async def watch_actions(event: Any) -> None:
+            if bar is not None and event.type in ("task.stopped", "task.completed"):
+                await bar.step_aside(False)
             if event.type in ("action.emit", "action.result") and event.data["verb"] in HANDS:
                 if bar is not None:
                     await bar.step_aside(event.type == "action.emit")

@@ -338,15 +338,17 @@ class WindowsWindow:
         self.bitmap = screen.gdi.CreateDIBSection(self.dc, ctypes.byref(header), 0, ctypes.byref(self.memory), None, 0)
         screen.gdi.SelectObject(self.dc, self.bitmap)
         self.shown = False
-        self.style, self.clickable, self.through = style, clickable, False
+        self.clickable = clickable
 
     def draw(self, picture: np.ndarray, x: float, y: float, solid: list[tuple[float, float, float, float]]) -> None:
         from ctypes import wintypes as w
 
+        # Windows can still hit-test the previous layered surface during a style change.
+        # Hide the interactive window synchronously before acknowledging step_aside.
+        if self.clickable and not solid:
+            self.hide()
+            return
         data = picture[..., [2, 1, 0, 3]].tobytes()
-        if self.clickable and self.through == bool(solid):
-            self.through = not solid
-            self.screen.user.SetWindowLongW(self.id, -20, ctypes.c_long(self.style | (0x20 if self.through else 0)))  # GWL_EXSTYLE
         ctypes.memmove(self.memory, data, len(data))
         at = w.POINT(round(x * self.screen.scale), round(y * self.screen.scale))
         size, origin = w.SIZE(*self.pixels), w.POINT(0, 0)
