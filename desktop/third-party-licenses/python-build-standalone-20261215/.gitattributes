@@ -1,0 +1,2 @@
+# Preserve exact upstream bytes/CRLF across clones and format-patch transfers.
+*.txt -text -diff

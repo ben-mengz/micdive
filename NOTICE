@@ -45,6 +45,8 @@ In the installers of the desktop app (folder desktop/)
 ----------------------------------------------------
 Electron, https://www.electronjs.org, MIT, with Chromium and Node.js; their licences are in the installed app.
 Python, https://www.python.org, PSF License, in the build of https://github.com/astral-sh/python-build-standalone.
+  The install-only Python 3.12.16 archives from release 20261215 include native dependencies under their own licences.
+  Their upstream full-archive licence texts and component mappings are included in third-party-licenses/python-build-standalone-20261215.
 The Python packages of dsh/requirements-voice.txt. Wheel-supplied licence/notice files are retained in
   their dist-info directories or package directories (for example, onnxruntime/LICENSE and ThirdPartyNotices.txt).
   Supplemental verified upstream licence texts for sherpa-onnx/core, its bundled ONNX Runtime 1.28.2 native library,

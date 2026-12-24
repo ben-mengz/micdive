@@ -8,4 +8,6 @@ These upstream texts supplement the license/notice files shipped by the Python w
 - `pyobjc-13.1-LICENSE.txt`: [pyobjc-core v13.1 license](https://github.com/ronaldoussoren/pyobjc/blob/v13.1/pyobjc-core/License.txt) and [pyobjc-framework-ApplicationServices v13.1 license](https://github.com/ronaldoussoren/pyobjc/blob/v13.1/pyobjc-framework-ApplicationServices/License.txt) are byte-identical. PyObjC is used only on macOS.
 - `sensevoicesmall-MODEL_LICENSE.md`: [SenseVoiceSmall model license and clarification](https://github.com/QwenAudio/SenseVoice/blob/995f3f014d60436dd3f0272b1cad4daa6a46d35c/MODEL_LICENSE.md), from the original author. The weights themselves are downloaded, not bundled.
 
+- `python-build-standalone-20261215/`: exact CPython and native component licences from the matching [full archives](https://github.com/astral-sh/python-build-standalone/releases/tag/20261215) for macOS arm64 and Windows x64 Python 3.12.16. Includes `README.md` with source archive digests and the module-to-licence mapping from upstream metadata.
+
 The version-specific wheel texts correspond to the tested builds. Recheck license files and requirements when dependency versions or platform packages change.
