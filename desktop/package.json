@@ -1,0 +1,51 @@
+{
+  "name": "micdive-desktop",
+  "productName": "MicDive",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Talk or type, and it operates your computer. Other AI programs can use it over MCP.",
+  "author": "Meng Zhao",
+  "license": "Apache-2.0",
+  "type": "module",
+  "main": "src/main.mjs",
+  "scripts": {
+    "start": "electron .",
+    "test": "node --test test/*.test.mjs",
+    "python": "node scripts/prepare-python.mjs",
+    "dist": "npm run python && electron-builder --publish never"
+  },
+  "devDependencies": {
+    "electron": "45.8.2",
+    "electron-builder": "26.18.0"
+  },
+  "build": {
+    "appId": "org.edmore.micdive",
+    "productName": "MicDive",
+    "artifactName": "MicDive-${version}-${os}-${arch}.${ext}",
+    "directories": { "output": "release", "buildResources": "build" },
+    "files": ["src/**", "ui/**", "package.json"],
+    "extraResources": [
+      { "from": "vendor/python", "to": "python" },
+      { "from": "python", "to": "agent/python", "filter": ["*.py"] },
+      { "from": "vendor/silero_vad.onnx", "to": "agent/python/silero_vad.onnx" },
+      { "from": "../src", "to": "agent/src", "filter": ["**/*.py", "**/LICENSE*", "**/THIRD_PARTY.md"] },
+      { "from": "../LICENSE", "to": "LICENSE.txt" },
+      { "from": "../NOTICE", "to": "NOTICE.txt" }
+    ],
+    "mac": {
+      "target": ["dmg"],
+      "category": "public.app-category.productivity",
+      "identity": "-",
+      "hardenedRuntime": false,
+      "gatekeeperAssess": false,
+      "minimumSystemVersion": "14.0",
+      "extendInfo": {
+        "NSMicrophoneUsageDescription": "MicDive listens to what you ask it to do. Speech is recognised on this Mac.",
+        "NSAppleEventsUsageDescription": "MicDive opens and operates the programs you name."
+      }
+    },
+    "win": { "target": ["nsis"] },
+    "nsis": { "oneClick": false, "perMachine": false, "allowToChangeInstallationDirectory": true },
+    "linux": { "target": ["AppImage"], "category": "Utility" }
+  }
+}

@@ -9,7 +9,7 @@ Part of this repository
 MiniSkydive, https://github.com/MiG-NJU/MiniSkydive, commit 5af5911, Apache License 2.0
   Nie et al., arXiv:2612.35593. Screenshots, mouse and keyboard, the agent, the voice session and the MCP server in
   src/skydive_agent come from it. Changed here: mcp_server.py, actions/, agent/, api/, audio/__init__.py, config.py,
-  context/, types.py. New here: controls/, overlay/, voice.py and the folder dsh/.
+  context/, types.py. New here: controls/, overlay/, voice.py and the folders dsh/ and desktop/.
 MacOS-MCP, https://github.com/CursorTouch/MacOS-MCP, commit d3e4df7, MIT
   Reads the controls on macOS (src/skydive_agent/_vendor/macos_ax, unchanged).
 Windows-MCP, https://github.com/CursorTouch/Windows-MCP, commit 6c228e1, MIT
@@ -25,6 +25,13 @@ Silero VAD, https://github.com/snakers4/silero-vad, by the Silero Team, MIT
   The speech detection model.
 sherpa-onnx, https://github.com/k2-fsa/sherpa-onnx, Apache License 2.0, runs SenseVoice; ONNX Runtime, MIT, runs Silero VAD.
 The other Python packages are listed in dsh/requirements.txt and dsh/requirements-voice.txt and keep their own licences.
+
+In the installers of the desktop app (folder desktop/)
+----------------------------------------------------
+Electron, https://www.electronjs.org, MIT, with Chromium and Node.js; their licences are in the installed app.
+Python, https://www.python.org, PSF License, in the build of https://github.com/astral-sh/python-build-standalone.
+The Python packages of dsh/requirements-voice.txt, each with its licence in its dist-info folder.
+Silero VAD (see above) comes with the installer; SenseVoice is downloaded at the first use.
 
 Ideas, no code or graphics
 --------------------------

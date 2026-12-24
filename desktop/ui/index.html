@@ -1,0 +1,131 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'">
+<title>MicDive</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<nav id="nav">
+  <div class="brand"><img src="icon.png" alt="" width="28" height="28"><span>MicDive</span></div>
+  <button data-page="talk"></button>
+  <button data-page="model"></button>
+  <button data-page="voice"></button>
+  <button data-page="permissions" class="mac"></button>
+  <button data-page="programs"></button>
+  <button data-page="general"></button>
+  <button data-page="about"></button>
+</nav>
+<main>
+  <p id="problem" class="notice" hidden></p>
+
+  <section id="talk">
+    <div class="stage">
+      <button id="orb" aria-label="Talk"><svg viewBox="0 0 24 24" width="40" height="40" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11.5a6.5 6.5 0 0 0 13 0M12 18v3"/></svg></button>
+      <h1 id="status"></h1>
+      <p id="hint" class="quiet"></p>
+      <p id="missing" class="notice" hidden><span data-t="talk.noModel"></span> <button data-go="model" data-t="talk.setUp"></button></p>
+      <p id="denied" class="notice" hidden><span data-t="talk.noPermission"></span> <button data-go="permissions" data-t="talk.allow"></button></p>
+    </div>
+    <form id="task">
+      <input id="goal" autocomplete="off" data-p="talk.placeholder">
+      <button class="primary" data-t="talk.send"></button>
+      <button type="button" id="stop" data-t="talk.stop" hidden></button>
+    </form>
+    <ol id="log" aria-live="polite"></ol>
+  </section>
+
+  <section id="model">
+    <h1 data-t="nav.model"></h1>
+    <p class="quiet" data-t="model.intro"></p>
+    <ul id="modelRows"></ul>
+    <div class="row"><select id="newModel" data-l="model.service"></select><button type="button" id="addModel" class="primary" data-t="model.add"></button></div>
+    <div id="editor" hidden>
+      <h2 id="editorTitle"></h2>
+      <label><span data-t="model.label"></span><input id="label" autocomplete="off"></label>
+      <label><span data-t="model.address"></span><input id="baseUrl" spellcheck="false" autocomplete="off"></label>
+      <label><span data-t="model.key"></span><input id="key" type="password" autocomplete="off"></label>
+      <label><span data-t="model.name"></span>
+        <span class="row"><input id="modelName" spellcheck="false" autocomplete="off"><button type="button" id="find" data-t="model.find"></button></span></label>
+      <label id="foundRow" hidden><span data-t="model.found"></span><select id="found"></select></label>
+      <div class="row"><button type="button" id="test" class="primary" data-t="model.test"></button><button type="button" id="remove" data-t="model.remove"></button><span id="modelResult" class="quiet" role="status"></span></div>
+      <ul id="testResult" class="plain"></ul>
+      <details>
+        <summary data-t="model.more"></summary>
+        <label><span data-t="model.positions"></span>
+          <select id="coordSpace"><option value="pixel" data-t="model.pixel"></option><option value="normalized" data-t="model.normalized"></option></select></label>
+        <label><span data-t="model.thinking"></span>
+          <select id="thinking"><option value="none" data-t="model.thinkingNone"></option><option value="template">chat_template_kwargs</option><option value="switch">enable_thinking</option><option value="type">thinking.type</option><option value="effortNone">reasoning_effort: none</option><option value="effortMinimal">reasoning_effort: minimal</option><option value="effortLow">reasoning_effort: low</option></select></label>
+      </details>
+    </div>
+  </section>
+
+  <section id="voice">
+    <h1 data-t="nav.voice"></h1>
+    <p class="quiet" data-t="voice.intro"></p>
+    <label><span data-t="voice.device"></span><select id="device"></select></label>
+    <label><span data-t="voice.language"></span>
+      <select data-setting="voice.language"><option value="" data-t="voice.auto"></option><option value="zh">中文</option><option value="en">English</option><option value="ja">日本語</option><option value="ko">한국어</option><option value="yue">粵語</option></select></label>
+    <h2 data-t="voice.how"></h2>
+    <ul class="plain"><li data-t="voice.stop"></li><li data-t="voice.wait"></li><li data-t="voice.end"></li></ul>
+  </section>
+
+  <section id="permissions">
+    <h1 data-t="nav.permissions"></h1>
+    <p class="quiet" data-t="permissions.intro"></p>
+    <p id="misplaced" class="notice" hidden data-t="permissions.misplaced"></p>
+    <ul id="grants"></ul>
+    <p class="quiet" data-t="permissions.restart"></p>
+    <button type="button" id="restart" data-t="permissions.restartNow"></button>
+  </section>
+
+  <section id="programs">
+    <h1 data-t="nav.programs"></h1>
+    <p class="quiet" data-t="programs.intro"></p>
+    <label class="switch"><input type="checkbox" data-setting="mcp.enabled"><span data-t="programs.enabled"></span></label>
+    <p id="mcpError" class="notice" hidden></p>
+    <h2 data-t="programs.oneClick"></h2>
+    <ul id="connect"></ul>
+    <p id="connectResult" class="quiet" role="status"></p>
+    <h2 data-t="programs.other"></h2>
+    <div class="row tabs" id="formats"></div>
+    <pre id="snippet"></pre>
+    <button type="button" id="copy" data-t="programs.copy"></button>
+    <h2 data-t="programs.rules"></h2>
+    <label><span data-t="programs.approval"></span>
+      <select data-setting="mcp.approval"><option value="ask" data-t="programs.ask"></option><option value="never" data-t="programs.never"></option></select></label>
+    <ul id="always"></ul>
+    <details>
+      <summary data-t="model.more"></summary>
+      <label><span data-t="programs.port"></span><input id="port" type="number" min="1024" max="65535"></label>
+      <label><span data-t="model.positions"></span>
+        <select data-setting="mcp.coordSpace"><option value="pixel" data-t="model.pixel"></option><option value="normalized" data-t="model.normalized"></option></select></label>
+      <button type="button" id="newToken" data-t="programs.newToken"></button>
+      <p class="quiet" data-t="programs.newTokenHint"></p>
+    </details>
+  </section>
+
+  <section id="general">
+    <h1 data-t="nav.general"></h1>
+    <label><span data-t="general.language"></span>
+      <select data-setting="language"><option value="auto" data-t="general.system"></option><option value="zh">中文</option><option value="en">English</option></select></label>
+    <label><span data-t="general.hotkey"></span><input id="hotkey" readonly></label>
+    <p id="hotkeyResult" class="quiet" role="status" data-t="general.hotkeyHint"></p>
+    <label class="switch"><input type="checkbox" data-setting="openAtLogin"><span data-t="general.login"></span></label>
+    <label class="switch"><input type="checkbox" data-setting="controlTable"><span data-t="general.table"></span></label>
+    <p class="quiet" data-t="general.tableHint"></p>
+  </section>
+
+  <section id="about">
+    <h1>MicDive <span id="version" class="quiet"></span></h1>
+    <p data-t="about.what"></p>
+    <h2 data-t="about.basis"></h2>
+    <p data-t="about.miniskydive"></p>
+    <ul class="plain" id="origins"></ul>
+    <p class="quiet" data-t="about.independent"></p>
+  </section>
+</main>
+<script type="module" src="app.js"></script>
+</body>
+</html>

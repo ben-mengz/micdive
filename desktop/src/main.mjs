@@ -1,0 +1,453 @@
+/** MicDive: the window with the settings, the tray icon, the shortcut, and what ties agent, model and MCP server together. */
+import { execFile } from 'node:child_process'
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { dirname, join } from 'node:path'
+import { fileURLToPath } from 'node:url'
+import {
+  app, BrowserWindow, clipboard, dialog, globalShortcut, ipcMain, Menu, nativeImage, nativeTheme, net, safeStorage, screen, shell, systemPreferences, Tray,
+} from 'electron'
+import { Agent } from './agent.mjs'
+import { connect, isAdded, programs, snippets } from './clients.mjs'
+import { startMcp, Worker } from './mcp.mjs'
+import { baseUrl, checkModel, listModels, PRESETS, startModelEndpoint } from './model.mjs'
+import { newToken, Settings } from './settings.mjs'
+import { translator } from './words.mjs'
+
+const HERE = dirname(fileURLToPath(import.meta.url))
+const UI = join(HERE, '..', 'ui')
+const mac = process.platform === 'darwin'
+const LOG_LINES = 200
+const PAGES = {
+  accessibility: 'Privacy_Accessibility',
+  screen: 'Privacy_ScreenCapture',
+  microphone: 'Privacy_Microphone',
+}
+const LINKS = new Set([
+  'https://github.com/MiG-NJU/MiniSkydive', 'https://arxiv.org/abs/2612.35593', 'https://github.com/FunAudioLLM/SenseVoice',
+  'https://github.com/k2-fsa/sherpa-onnx', 'https://github.com/snakers4/silero-vad', 'https://github.com/CursorTouch/MacOS-MCP',
+  'https://github.com/CursorTouch/Windows-MCP', 'https://github.com/yinkaisheng/Python-UIAutomation-for-Windows',
+  'https://www.electronjs.org', 'https://www.python.org',
+])
+
+let window
+let pill
+let tray
+let settings
+let agent
+let mcp
+let mcpError = ''
+let label = ''
+let quitting = false
+const log = []
+
+app.setName('MicDive')
+if (process.env.MICDIVE_DATA) app.setPath('userData', process.env.MICDIVE_DATA)
+if (process.platform === 'win32') app.setAppUserModelId('org.edmore.micdive')
+
+const word = (key, ...values) => translator(language())(key, ...values)
+
+function language() {
+  const chosen = settings.values.language
+  return chosen === 'auto' ? (app.getLocale().startsWith('zh') ? 'zh' : 'en') : chosen
+}
+
+// ---- the Python side ----
+
+const RESOURCES = app.isPackaged ? process.resourcesPath : join(HERE, '..', '..')
+const PYTHON_DIR = app.isPackaged ? join(RESOURCES, 'agent', 'python') : join(HERE, '..', 'python')
+const SOURCE_DIR = app.isPackaged ? join(RESOURCES, 'agent', 'src') : join(RESOURCES, 'src')
+
+function python() {
+  if (process.env.MICDIVE_PYTHON) return process.env.MICDIVE_PYTHON
+  const home = app.isPackaged ? join(RESOURCES, 'python') : join(HERE, '..', 'vendor', 'python')
+  return process.platform === 'win32' ? join(home, 'python.exe') : join(home, 'bin', 'python3')
+}
+
+const environment = () => ({
+  PYTHONPATH: SOURCE_DIR,
+  PYTHONDONTWRITEBYTECODE: '1', // the signed app must not change
+  PYTHONUTF8: '1',
+  SKYDIVE_CONTROL_TABLE: settings.values.controlTable ? '1' : '0',
+})
+
+async function launchAgent() {
+  const { model, values: { voice } } = settings
+  const endpoint = await startModelEndpoint({ url: baseUrl(model), key: settings.key(model.id), thinking: model.thinking, fetch: net.fetch.bind(net) })
+  return {
+    command: python(),
+    args: [join(PYTHON_DIR, 'agent.py')],
+    env: {
+      ...environment(),
+      SKYDIVE_API_BASE_URL: endpoint.url,
+      SKYDIVE_API_TOKEN: endpoint.token,
+      SKYDIVE_MODEL: model.name,
+      SKYDIVE_MCP_COORD_SPACE: model.coordSpace,
+      APP_VOICE_LANGUAGE: voice.language,
+      APP_VOICE_DEVICE: voice.device,
+    },
+    close: endpoint.close,
+  }
+}
+
+function microphones() {
+  return new Promise((resolve) => {
+    execFile(python(), [join(PYTHON_DIR, 'agent.py'), 'devices'], { env: { ...process.env, ...environment() }, timeout: 20000, windowsHide: true },
+      (error, stdout) => {
+        try {
+          resolve(JSON.parse(stdout.trim().split('\n').at(-1)))
+        } catch {
+          resolve([])
+        }
+      })
+  })
+}
+
+// ---- talking and typing ----
+
+/** Why the agent cannot start, as a page of the settings that solves it, or undefined. */
+function missing() {
+  const { model } = settings
+  return !model || !baseUrl(model) || !model.name ? 'model' : undefined
+}
+
+function show(page) {
+  window.show()
+  window.focus()
+  if (page) window.webContents.send('page', page)
+}
+
+/** Out of the way: the agent works in the window that was in front before this one. */
+function stepAside() {
+  if (!window.isVisible()) return
+  if (mac) app.hide()
+  else window.minimize()
+}
+
+async function talk() {
+  if (agent.running && agent.listening) return agent.end()
+  if (missing()) return show('model')
+  if (mac && !await systemPreferences.askForMediaAccess('microphone')) return show('permissions')
+  mcp?.stop()
+  stepAside()
+  try {
+    await agent.talk()
+  } catch (error) {
+    note({ type: 'error', text: error.message })
+  }
+}
+
+async function typeTask(text) {
+  if (missing()) return show('model')
+  mcp?.stop()
+  stepAside()
+  try {
+    await agent.type(text)
+  } catch (error) {
+    note({ type: 'error', text: error.message })
+  }
+}
+
+function toggle() {
+  if (mcp?.active) return mcp.stop()
+  if (agent.running) return agent.end()
+  return talk()
+}
+
+function note(event) {
+  if (event.type === 'state' && event.text === 'Paused') return // the session before the microphone is on
+  if (['state', 'ready', 'needs'].includes(event.type)) label = event.text
+  const last = log.at(-1)
+  if (event.type === 'heard' && last?.type === 'heard' && !last.final) log.pop() // the same sentence, further on
+  if (['heard', 'say', 'task', 'error', 'needs', 'action', 'client'].includes(event.type)) {
+    log.push({ ...event, at: Date.now() })
+    log.splice(0, log.length - LOG_LINES)
+  }
+  push()
+}
+
+// ---- MCP server for other programs ----
+
+const entry = () => ({ python: python(), bridge: join(PYTHON_DIR, 'stdio_bridge.py'), connection: connectionFile() })
+const connectionFile = () => join(app.getPath('userData'), 'mcp.json')
+
+async function approve(name) {
+  const { approval, alwaysAllowed } = settings.values.mcp
+  if (approval === 'never' || alwaysAllowed.includes(name)) return true
+  const { response } = await dialog.showMessageBox({
+    type: 'question',
+    title: 'MicDive',
+    message: word('ask.title', name),
+    detail: word('ask.detail'),
+    buttons: [word('ask.once'), word('ask.always'), word('ask.no')],
+    defaultId: 2,
+    cancelId: 2,
+    noLink: true,
+  })
+  if (response === 1) settings.update({ mcp: { alwaysAllowed: [...alwaysAllowed, name] } })
+  push()
+  return response !== 2
+}
+
+async function restartMcp() {
+  mcp?.close()
+  mcp = undefined
+  mcpError = ''
+  const { enabled, port, token } = settings.values.mcp
+  if (enabled) {
+    const worker = new Worker(() => ({
+      command: python(),
+      args: ['-m', 'skydive_agent.mcp_server'],
+      env: { ...environment(), SKYDIVE_MCP_DESKTOP_ONLY: '1', SKYDIVE_MCP_COORD_SPACE: settings.values.mcp.coordSpace },
+    }))
+    try {
+      mcp = await startMcp({
+        worker, token, port, version: app.getVersion(), approve,
+        busy: () => (agent.running ? 'The user is operating the computer with MicDive right now. Wait until they have finished.' : undefined),
+        task: (goal) => (missing() ? undefined : agent.type(goal)),
+        stopTask: () => agent.end(),
+        activity: showActivity,
+      })
+      const start = app.isPackaged ? (mac ? ['open', '-a', process.execPath.split('/Contents/')[0]] : [process.env.APPIMAGE ?? process.execPath]) : [process.execPath, join(HERE, '..')]
+      writeFileSync(connectionFile(), JSON.stringify({ url: mcp.url, token, start }), { mode: 0o600 })
+    } catch (error) {
+      mcpError = error.code === 'EADDRINUSE' ? word('mcp.portTaken', port) : error.message
+      worker.close()
+    }
+  }
+  push()
+}
+
+/** While another program works, a small bar says which one, with a button that stops it. */
+function showActivity({ client, tool, text }) {
+  if (!tool) return pill?.hide()
+  note({ type: 'client', client, text: text || tool })
+  if (!pill) {
+    pill = new BrowserWindow({
+      width: 460, height: 52, show: false, frame: false, transparent: true, resizable: false, focusable: false, skipTaskbar: true, hasShadow: false,
+      alwaysOnTop: true, ...(mac && { type: 'panel' }), webPreferences: { preload: join(HERE, 'preload.cjs') },
+    })
+    pill.setAlwaysOnTop(true, 'screen-saver')
+    pill.setContentProtection(true) // not in the screenshots
+    pill.loadFile(join(UI, 'pill.html'))
+    pill.webContents.once('did-finish-load', () => pill.webContents.send('activity', word('pill.text', client), word('stop')))
+  }
+  const { x, y, width } = screen.getPrimaryDisplay().workArea
+  pill.setPosition(Math.round(x + (width - 460) / 2), y + 8)
+  pill.webContents.send('activity', word('pill.text', client), word('stop'))
+  pill.showInactive()
+}
+
+// ---- the window ----
+
+function permissions() {
+  if (!mac) return undefined
+  return {
+    accessibility: systemPreferences.isTrustedAccessibilityClient(false),
+    screen: systemPreferences.getMediaAccessStatus('screen') === 'granted',
+    microphone: systemPreferences.getMediaAccessStatus('microphone') === 'granted',
+  }
+}
+
+function state() {
+  const { mcp: { token, ...mcpSettings }, ...values } = settings.values
+  const url = mcp?.url ?? `http://127.0.0.1:${mcpSettings.port}/mcp`
+  return {
+    settings: { ...values, mcp: mcpSettings },
+    models: values.models.map((model) => ({ ...model, url: baseUrl(model), hasKey: settings.key(model.id) !== '' })),
+    language: language(),
+    platform: process.platform,
+    version: app.getVersion(),
+    presets: PRESETS,
+    problem: settings.problem,
+    missing: missing(),
+    running: agent.running,
+    listening: agent.listening,
+    label: agent.running ? label : '',
+    log,
+    permissions: permissions(),
+    misplaced: mac && app.isPackaged && !app.isInApplicationsFolder(),
+    mcp: {
+      running: mcp !== undefined,
+      error: mcpError,
+      snippets: snippets({ url, token, ...entry() }),
+      programs: Object.entries(programs()).map(([name, file]) => ({
+        name, connected: isAdded(file), installed: existsSync(name === 'Claude Code' ? file : dirname(file)),
+      })),
+    },
+  }
+}
+
+function push() {
+  if (window && !window.isDestroyed()) window.webContents.send('state', state())
+  if (!tray) return
+  tray.setToolTip(agent.running ? `MicDive: ${label}` : 'MicDive')
+  tray.setContextMenu(Menu.buildFromTemplate([
+    { label: agent.running ? word('end') : word('talk'), accelerator: settings.values.hotkey || undefined, click: toggle },
+    ...(agent.running || mcp?.active ? [{ label: word('stop'), click: () => { agent.stop(); mcp?.stop() } }] : []),
+    { type: 'separator' },
+    { label: word('open'), click: () => show() },
+    { label: word('quit'), click: () => app.quit() },
+  ]))
+}
+
+function setHotkey() {
+  globalShortcut.unregisterAll()
+  const { hotkey } = settings.values
+  if (!hotkey) return true
+  try {
+    return globalShortcut.register(hotkey, toggle)
+  } catch {
+    return false
+  }
+}
+
+function byId(id) {
+  const model = settings.values.models.find((candidate) => candidate.id === id)
+  if (!model) throw new Error('no such model')
+  return model
+}
+
+const HANDLERS = {
+  state,
+  talk,
+  type: (text) => { typeTask(String(text).trim()) },
+  stop: () => { agent.stop(); mcp?.stop() },
+  end: () => agent.end(),
+  async save(patch) {
+    const before = settings.values
+    settings.update(patch)
+    const now = settings.values
+    if (now.hotkey !== before.hotkey && !setHotkey()) {
+      settings.update({ hotkey: before.hotkey })
+      setHotkey()
+      throw new Error(word('hotkey.taken'))
+    }
+    if (now.openAtLogin !== before.openAtLogin) app.setLoginItemSettings({ openAtLogin: now.openAtLogin })
+    if (JSON.stringify([now.mcp.enabled, now.mcp.port, now.mcp.coordSpace, now.controlTable]) !== JSON.stringify([before.mcp.enabled, before.mcp.port, before.mcp.coordSpace, before.controlTable])) await restartMcp()
+    push()
+  },
+  addModel(patch) {
+    const id = settings.addModel(patch)
+    push()
+    return id
+  },
+  updateModel(id, patch) {
+    const old = byId(id)
+    // A result belongs to the model that was tested, and a key to the service that it was typed in for.
+    const other = ['preset', 'baseUrl', 'name'].some((key) => key in patch && patch[key] !== old[key])
+    if ('preset' in patch && patch.preset !== old.preset) settings.setKey(id, '')
+    settings.updateModel(id, { ...(other && { test: '', thinking: 'none', coordSpace: 'pixel' }), ...patch })
+    push()
+  },
+  removeModel: (id) => { settings.removeModel(id); push() },
+  key: (id, key) => { settings.setKey(byId(id).id, String(key)); push() },
+  listModels: (id) => listModels({ url: baseUrl(byId(id)), key: settings.key(id), fetch: net.fetch.bind(net) }),
+  async testModel(id) {
+    const model = byId(id)
+    const result = await checkModel({ url: baseUrl(model), key: settings.key(id), name: model.name, image: readFileSync(join(UI, 'model-check.png')), fetch: net.fetch.bind(net) })
+    settings.updateModel(id, { thinking: result.thinking, test: JSON.stringify(result), ...(result.sees && { coordSpace: result.coordSpace }) })
+    push()
+  },
+  microphones,
+  async permission(name) {
+    if (!mac || !(name in PAGES)) return
+    // Asking puts the app on the list, so that the user only has to switch it on.
+    if (name === 'accessibility') systemPreferences.isTrustedAccessibilityClient(true)
+    if (name === 'microphone' && systemPreferences.getMediaAccessStatus('microphone') === 'not-determined') {
+      await systemPreferences.askForMediaAccess('microphone')
+      return push()
+    }
+    await shell.openExternal(`x-apple.systempreferences:com.apple.preference.security?${PAGES[name]}`)
+  },
+  restart: () => { app.relaunch(); app.quit() },
+  copy: (name) => { clipboard.writeText(state().mcp.snippets[name] ?? '') },
+  async connect(name) {
+    await connect(name, entry())
+    push()
+  },
+  async newToken() {
+    settings.update({ mcp: { token: newToken() } })
+    await restartMcp()
+  },
+  link: (url) => { if (LINKS.has(url)) shell.openExternal(url) },
+}
+
+function createWindow() {
+  window = new BrowserWindow({
+    width: 980, height: 700, minWidth: 760, minHeight: 540, title: 'MicDive', show: false,
+    backgroundColor: nativeTheme.shouldUseDarkColors ? '#262522' : '#FAF9F5',
+    ...(mac && { titleBarStyle: 'hiddenInset' }), autoHideMenuBar: true,
+    icon: join(UI, 'icon.png'),
+    webPreferences: { preload: join(HERE, 'preload.cjs') },
+  })
+  window.loadFile(join(UI, 'index.html'))
+  window.once('ready-to-show', () => { if (!process.argv.includes('--hidden')) window.show() })
+  window.on('focus', push) // the permissions may have changed meanwhile
+  window.on('close', (event) => {
+    if (quitting) return
+    event.preventDefault()
+    window.hide()
+  })
+}
+
+function menu() {
+  // macOS takes copy and paste in text fields from this menu.
+  Menu.setApplicationMenu(mac ? Menu.buildFromTemplate([{ role: 'appMenu' }, { role: 'editMenu' }, { role: 'windowMenu' }]) : null)
+}
+
+app.on('web-contents-created', (_event, contents) => {
+  contents.on('will-navigate', (event) => event.preventDefault())
+  contents.setWindowOpenHandler(() => ({ action: 'deny' }))
+})
+
+if (!app.requestSingleInstanceLock()) {
+  app.quit()
+} else {
+  app.on('second-instance', () => show())
+  app.on('activate', () => show())
+  app.on('window-all-closed', () => {})
+  app.on('before-quit', (event) => {
+    if (quitting) return
+    quitting = true
+    if (!agent?.running) return void mcp?.close()
+    event.preventDefault() // the agent releases mouse and keyboard first
+    mcp?.close()
+    agent.end().finally(() => app.quit())
+  })
+  app.whenReady().then(async () => {
+    mkdirSync(app.getPath('userData'), { recursive: true })
+    const encrypted = safeStorage.isEncryptionAvailable()
+    settings = new Settings(join(app.getPath('userData'), 'settings.json'), {
+      encrypt: (text) => (encrypted ? `safe:${safeStorage.encryptString(text).toString('base64')}` : `plain:${Buffer.from(text).toString('base64')}`),
+      decrypt: (text) => {
+        const data = Buffer.from(text.slice(text.indexOf(':') + 1), 'base64')
+        return text.startsWith('safe:') ? safeStorage.decryptString(data) : data.toString()
+      },
+    })
+    agent = new Agent(launchAgent)
+    agent.on('event', note)
+    agent.on('log', (text) => writeFileSync(join(app.getPath('userData'), 'last-session.log'), text))
+    agent.on('state', () => {
+      // The user started it from this window, so the result is shown there. Not in front: they may be typing elsewhere.
+      if (!agent.running && window.isMinimized()) window.showInactive()
+      push()
+    })
+    for (const [name, handler] of Object.entries(HANDLERS)) {
+      ipcMain.handle(name, async (event, ...args) => {
+        if (!event.senderFrame.url.startsWith('file://')) throw new Error('not allowed')
+        try {
+          return { value: await handler(...args) }
+        } catch (error) {
+          return { error: error.message }
+        }
+      })
+    }
+    menu()
+    createWindow()
+    const icon = nativeImage.createFromPath(join(UI, mac ? 'trayTemplate.png' : 'tray.png'))
+    tray = new Tray(icon)
+    tray.on('click', () => { if (!mac) show() })
+    setHotkey()
+    await restartMcp()
+  })
+}

@@ -1,0 +1,97 @@
+# MicDive, the app
+
+Open it, talk or type, and it operates your computer. Nothing else to install: Python and all packages are inside.
+Other AI programs can use it over MCP.
+
+This folder is on the branch `desktop-app`. The plugin for DeepSeek Harness is on `main` and `harness-plugin`; both use the
+same agent in `../src`. Status: first version, see [Tested](#tested).
+
+## Start
+
+1. **macOS** (Apple silicon, macOS 14 or later): open the dmg and drag MicDive to Applications. The app is not signed with a
+   paid certificate. If macOS refuses to open it: System Settings, Privacy & Security, **Open Anyway**.
+   **Windows** 10 or 11: run the installer. SmartScreen: **More info**, **Run anyway**.
+2. **Model**: choose a service, **Add API**, enter the key, **Find models**, **Test**. The test sends one picture and shows
+   whether the model reads pictures, how fast it answers and whether it can answer without thinking first. It also finds
+   out in which form the model gives positions. Several APIs can be saved; one is in use.
+3. **Permissions** (macOS only): allow Accessibility, Screen Recording and Microphone, then restart MicDive.
+4. **Talk**: click the round button or press ⌘⇧Space (Windows: Ctrl+Shift+Space). The window steps aside and MicDive works
+   in the program behind it. Or type a task.
+
+Say "stop", or press Esc, to interrupt; Esc twice ends it. The first time, the speech recognition is downloaded (about
+230 MB). Closing the window leaves MicDive in the menu bar or the notification area; Quit ends it.
+
+## Use it from Claude Code and other AI programs
+
+**Connect AI programs**, **Connect** beside Claude Code, Claude Desktop or Cursor. Restart that program and ask it, for
+example: "Look at my screen with micdive and set the quantity in the order form to 37."
+
+For others, the same page has the configuration to copy. The command for Claude Code looks like this on macOS:
+
+```sh
+claude mcp add --scope user micdive -- "/Applications/MicDive.app/Contents/Resources/python/bin/python3" \
+  "/Applications/MicDive.app/Contents/Resources/agent/python/stdio_bridge.py" \
+  "$HOME/Library/Application Support/MicDive/mcp.json"
+```
+
+| Tool | What it does |
+| --- | --- |
+| `computer_screenshot` | screenshot, and the numbered list of buttons and fields |
+| `computer_controls` | the list only, for models that cannot read pictures |
+| `computer_action` | `click #12`, `set #7 "37"`, `type`, `hotkey`, `scroll`, `drag` ... |
+| `computer_open` | opens a program or an address |
+| `computer_task` | hands a whole task to MicDive's own agent and model |
+
+- The first time a connection wants to do something, MicDive asks you. You can allow it once or always.
+- While another program works, a bar at the top says which one, with **Stop**.
+- While you talk to MicDive, other programs have to wait.
+- If MicDive is not running, it is started.
+
+## Where things go
+
+- What you say is recognised on your computer. The words, screenshots and control lists go to the service you chose.
+  Another program that uses MicDive sends what it sees to its own model.
+- API keys are encrypted with the keychain of macOS or the data protection of Windows, and only the app itself uses them.
+- The MCP server listens on this computer only (127.0.0.1), wants an access key, and refuses web pages.
+- Settings: `~/Library/Application Support/MicDive` or `%APPDATA%\MicDive`. Speech recognition:
+  `~/Library/Application Support/Skydive-Agent` or `%LOCALAPPDATA%\MiniSkydive`, shared with the plugin.
+
+## Built on
+
+MicDive is built on [MiniSkydive](https://github.com/MiG-NJU/MiniSkydive) (Nie et al.,
+[arXiv:2612.35593](https://arxiv.org/abs/2612.35593), Apache-2.0). All sources and licences are in [NOTICE](../NOTICE) and on
+the page **About** of the app. Not a product of OpenAI, Anthropic or the MiniSkydive authors.
+
+## Build
+
+Node 22.12 or later. Each installer is built on its own system; there is no signing certificate.
+
+```sh
+cd desktop
+npm install
+npm test
+npm run dist      # release/MicDive-<version>-mac-arm64.dmg or -win-x64.exe
+```
+
+`npm start` runs it from the source with the Python in `vendor/python` (`npm run python`), or with `MICDIVE_PYTHON`.
+
+| Path | Content |
+| --- | --- |
+| `src/main.mjs` | window, tray, shortcut, everything tied together |
+| `src/model.mjs` | the APIs: list, test, and the endpoint through which the agent uses them |
+| `src/mcp.mjs` | the MCP server for other programs |
+| `src/clients.mjs` | connecting Claude Code, Claude Desktop, Cursor |
+| `python/agent.py` | the agent process: microphone on and off, typed tasks |
+| `python/stdio_bridge.py` | from a program that starts its MCP servers itself to the running app |
+
+## Tested
+
+24 December 2026, Linux with a virtual display, the model llm3 of Humboldt-Universität, run from the source. An order form in
+Chromium: set the quantity, choose Express shipping, save.
+
+- Typed: right in 11 s with the control list. One run without the list first saved a wrong quantity (372), noticed it and
+  corrected it, 37 s.
+- Spoken, computer-generated recordings: one run in Chinese, one in English, both right.
+- MCP: a test program took a screenshot, changed a field, was cancelled, handed over a task, and was refused without
+  permission. **Connect** wrote the entry with the real `claude mcp add`, and Claude Code reported the server as connected.
+

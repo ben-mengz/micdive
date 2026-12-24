@@ -1,0 +1,7 @@
+body { margin: 0; padding: 4px; font: 13px/1 -apple-system, "Segoe UI", system-ui, "PingFang SC", "Microsoft YaHei", sans-serif; overflow: hidden; }
+#pill { display: flex; align-items: center; gap: 10px; height: 44px; box-sizing: border-box; padding: 0 6px 0 16px; border-radius: 22px; background: #262522; color: #faf9f5; }
+i { width: 10px; height: 10px; border-radius: 50%; background: #d97757; animation: beat 1.4s ease-in-out infinite; }
+@keyframes beat { 50% { transform: scale(1.35); background: #f4bea4; } }
+span { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; line-height: 1.4; }
+button { font: inherit; border: 0; border-radius: 16px; height: 32px; padding: 0 16px; background: #d97757; color: #262522; font-weight: 600; }
+@media (prefers-reduced-motion: reduce) { i { animation: none; } }
