@@ -65,6 +65,13 @@ claude mcp add --scope user micdive -- "/Applications/MicDive.app/Contents/Resou
 - Settings: `~/Library/Application Support/MicDive` or `%APPDATA%\MicDive`. Speech recognition:
   `~/Library/Application Support/Skydive-Agent` or `%LOCALAPPDATA%\MiniSkydive`, shared with the plugin.
 
+## Known limits
+
+- It can mishear, and it can type and **send** a text without being asked to send it. This happened once on a Mac: a sentence
+  for one program was misheard, typed into another one and sent. Do not leave it listening while you do something else, and
+  watch it in programs that send, delete or pay.
+- It uses the real mouse and keyboard, so you cannot work on the computer at the same time.
+
 ## Built on
 
 MicDive is built on [MiniSkydive](https://github.com/MiG-NJU/MiniSkydive) (Nie et al.,
