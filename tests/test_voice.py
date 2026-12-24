@@ -3,6 +3,7 @@
 import asyncio
 import json
 import os
+import queue
 from unittest.mock import AsyncMock
 
 import pytest
@@ -114,3 +115,22 @@ def test_the_voice_rules_reach_the_model(tmp_path):
     session = make_session(tmp_path, True)
     session.runtime.cfg.agent.extra_instructions = voice.VOICE_RULES
     assert session.runtime._system_prompt().endswith(voice.VOICE_RULES)
+
+
+def test_waits_until_everything_is_allowed(monkeypatch):
+    answers = iter([["Accessibility", "Screen Recording"], ["Screen Recording"], ["Screen Recording"], []])
+    monkeypatch.setattr(voice, "missing_permissions", lambda: next(answers))
+    monkeypatch.setattr(voice, "ask_for_permissions", lambda missing: " and ".join(missing))
+    monkeypatch.setattr(voice.asyncio, "sleep", AsyncMock())
+    told = []
+    assert asyncio.run(voice.wait_for_permissions(lambda kind, text: told.append((kind, text)), queue.Queue()))
+    assert told == [("needs", "Accessibility and Screen Recording"), ("needs", "Screen Recording")]
+
+
+def test_the_user_can_give_up_waiting(monkeypatch):
+    monkeypatch.setattr(voice, "missing_permissions", lambda: ["Accessibility"])
+    monkeypatch.setattr(voice, "ask_for_permissions", lambda missing: "")
+    monkeypatch.setattr(voice.asyncio, "sleep", AsyncMock())
+    commands = queue.Queue()
+    commands.put("quit")
+    assert not asyncio.run(voice.wait_for_permissions(lambda kind, text: None, commands))

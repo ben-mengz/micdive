@@ -178,6 +178,15 @@ test('/talk says why it could not start', async () => {
   assert.equal(voice.running, false)
 })
 
+test('/talk passes on what the user has to allow, and goes on waiting', async () => {
+  const waiting = `console.log(JSON.stringify({ type: 'needs', text: 'Please switch on X' })); process.stdin.once('data', () => process.exit())`
+  const voice = new VoiceControl({}, script(waiting), { bridge })
+  assert.deepEqual(await voice.toggle({ provider: 'p', model: 'm' }), { kind: 'success', text: 'Please switch on X' })
+  assert.equal(voice.running, true)
+  await voice.toggle()
+  assert.equal(voice.running, false)
+})
+
 test('/talk needs a model', async () => {
   const host = fakeHost()
   await apply(host.ctx, config())

@@ -81,6 +81,7 @@ export class VoiceControl {
         const text = describe(event)
         if (text && text !== run.lines.at(-1)) run.lines = [...run.lines, text].slice(-KEPT_LINES)
         if (event.type === 'ready') resolve('ready')
+        if (event.type === 'needs') resolve(event)
       })
     })
     let timer
@@ -94,6 +95,7 @@ export class VoiceControl {
       const reason = run.lines.at(-1) ?? run.stderr.trim().split('\n').at(-1) ?? 'unknown reason'
       return { kind: 'error', text: `Voice control did not start. ${reason}` }
     }
+    if (first.type === 'needs') return { kind: 'success', text: first.text }
     if (first === 'waiting') {
       return { kind: 'success', text: `Still preparing: the first start downloads the speech recognition (about 230 MB). The bar at the bottom of the screen says when it listens. ${HELP}` }
     }

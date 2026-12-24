@@ -42,6 +42,10 @@ VOICE_RULES = """\
 **In this session:** `run_bash` is switched off; never plan or use it. When an action fails, `say` what failed. Do not open
 another program instead, and never say that something is done when its action failed."""
 ERROR_SHOWN_MS = 8000
+PERMISSION_LIMIT_S = 300
+SETTINGS_PAGES = {
+    "Accessibility": "Privacy_Accessibility", "Screen Recording": "Privacy_ScreenCapture", "Microphone": "Privacy_Microphone",
+}
 SILENCE_LIMIT_S = 5
 _events = sys.stdout
 
@@ -78,31 +82,54 @@ def responsible_app(processes: str, pid: int) -> str:
     return app
 
 
-def missing_permissions() -> str:
-    """What the user has to allow on macOS before anything can work, or nothing. Also makes macOS ask for it."""
+def missing_permissions() -> list[str]:
+    """What the user still has to allow on macOS before anything can work, by the name in System Settings."""
     if sys.platform != "darwin":
-        return ""
-    import ApplicationServices
-    import Quartz
-
+        return []
     from .actions.executor import check_macos_permissions
 
     granted = check_macos_permissions()
-    missing = []
-    if not granted["accessibility"]:
-        missing.append("Accessibility")
+    return [name for name, key in (("Accessibility", "accessibility"), ("Screen Recording", "screen_recording")) if not granted[key]]
+
+
+def ask_for_permissions(missing: list[str]) -> str:
+    """Has macOS ask for them, opens the page of the first one in System Settings, and says what to do there."""
+    import ApplicationServices
+    import Quartz
+
+    # Asking puts the app on the list, so that the user only has to switch it on.
+    if "Accessibility" in missing:
         ApplicationServices.AXIsProcessTrustedWithOptions({ApplicationServices.kAXTrustedCheckOptionPrompt: True})
-    if not granted["screen_recording"]:
-        missing.append("Screen Recording")
+    if "Screen Recording" in missing:
         Quartz.CGRequestScreenCaptureAccess()
-    if not missing:
-        return ""
+    open_settings(missing[0])
     processes = subprocess.run(["ps", "-axo", "pid=,ppid=,comm="], capture_output=True, text=True).stdout
     app = responsible_app(processes, os.getpid()) or "the program that runs dsh"
     return (
-        f"macOS does not let {app} control the computer yet. In System Settings, Privacy & Security, switch on {app} under "
-        f"{' and '.join(missing)}. Then quit {app}, open it again and start voice control once more."
+        f"Please switch on {app} under {' and '.join(missing)} (System Settings, Privacy & Security). Voice control then "
+        f"starts by itself. If it does not, quit {app}, open it again and type /talk."
     )
+
+
+def open_settings(permission: str) -> None:
+    subprocess.run(["open", f"x-apple.systempreferences:com.apple.preference.security?{SETTINGS_PAGES[permission]}"], check=False)
+
+
+async def wait_for_permissions(report: Any, commands: "queue.Queue[str]") -> bool:
+    """True once everything is allowed, False if the user gives up."""
+    asked: list[str] = []
+    waited = 0
+    while missing := missing_permissions():
+        if missing != asked:
+            asked = missing
+            report("needs", text=ask_for_permissions(missing))
+        await asyncio.sleep(1)
+        waited += 1
+        if waited > PERMISSION_LIMIT_S:
+            raise PermissionError(f"Not allowed yet: {' and '.join(missing)}. Type /talk to try again.")
+        if not commands.empty() and commands.get_nowait() == "quit":
+            return False
+    return True
 
 
 def drop_bracketed_no_proxy() -> None:
@@ -219,9 +246,8 @@ async def run(report: Any, commands: "queue.Queue[str]") -> None:
     from .api.skydive_session import SkydiveAppSession
 
     with tempfile.TemporaryDirectory(prefix="click-by-number-", ignore_cleanup_errors=True) as runs_dir:
-        missing = missing_permissions()
-        if missing:
-            raise PermissionError(missing)
+        if not await wait_for_permissions(report, commands):
+            return
         report("state", text="Preparing speech recognition")
         base = SkyDiveRuntime(await asyncio.to_thread(make_config, runs_dir))
         await base.asr.prewarm()
@@ -230,7 +256,8 @@ async def run(report: Any, commands: "queue.Queue[str]") -> None:
 
         async def stop_when_refused(event: Any) -> None:
             if event.type == "action.result" and "Accessibility permission" in (event.data.get("error") or ""):
-                report("error", text=missing_permissions() or event.data["error"])
+                missing = missing_permissions()
+                report("error", text=ask_for_permissions(missing) if missing else event.data["error"])
                 client.close()
 
         session.runtime.on_event(stop_when_refused)
@@ -246,6 +273,8 @@ async def run(report: Any, commands: "queue.Queue[str]") -> None:
                 if silent and any(pcm):
                     silent = False
                 elif silent and time.monotonic() - started > SILENCE_LIMIT_S:
+                    if sys.platform == "darwin":
+                        open_settings("Microphone")
                     raise RuntimeError("The microphone delivers no sound. Is it allowed for this program, and switched on?")
                 if not ready:
                     ready = True
@@ -326,11 +355,15 @@ class StatusBar:
             nonlocal kind
             while not self.updates.empty():
                 kind, text = self.updates.get_nowait()
-                if kind in ("state", "ready"):
+                if kind == "state":
                     self.state.config(text=text)
-                elif kind == "error":  # may need several lines
+                elif kind in ("error", "needs"):  # may need several lines
                     self.text.config(text=text, wraplength=430, justify="left")
                     self.root.geometry(f"640x{max(44, self.text.winfo_reqheight() + 14)}")
+                elif kind == "ready":
+                    self.state.config(text=text)
+                    self.text.config(text="")
+                    self.root.geometry("640x44")
                 elif kind in ("heard", "say"):
                     self.text.config(text=text if len(text) <= 60 else "…" + text[-59:])
             if worker.is_alive():
