@@ -149,6 +149,16 @@ class Ears:
             self._fail(exc)
 
 
+async def move_overlay(event: Any, bar: Any) -> None:
+    """Keep the HUD from eating clicks, and restore it even if no result is emitted."""
+    if bar is None:
+        return
+    if event.type in ("task.stopped", "task.completed"):
+        await bar.step_aside(False)
+    elif event.type in ("action.emit", "action.result") and event.data["verb"] in voice.HANDS:
+        await bar.step_aside(event.type == "action.emit")
+
+
 async def run(report: Any, commands: "queue.Queue[str]", bar: Any = None) -> None:
     from skydive_agent.agent.runtime import SkyDiveRuntime
     from skydive_agent.api.skydive_session import SkydiveAppSession
@@ -183,11 +193,9 @@ async def run(report: Any, commands: "queue.Queue[str]", bar: Any = None) -> Non
             client.close()
 
         async def on_event(event: Any) -> None:
-            if event.type in ("action.emit", "action.result") and event.data["verb"] in voice.HANDS:
-                if bar is not None:
-                    await bar.step_aside(event.type == "action.emit")
-                if event.type == "action.result":
-                    report("act", text=event.data["verb"])
+            await move_overlay(event, bar)
+            if event.type == "action.result" and event.data["verb"] in voice.HANDS:
+                report("act", text=event.data["verb"])
             if event.type == "action.emit" and event.data["verb"] == "done":
                 if text := event.data["args"].get("text"):
                     report("say", text=text)
