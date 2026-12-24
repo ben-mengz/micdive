@@ -61,7 +61,8 @@ export class VoiceControl {
     }
     const { command, args, env } = this.command
     run.child = this.start(command, args, {
-      env: { ...process.env, ...env, SKYDIVE_API_BASE_URL: run.bridge.url, SKYDIVE_API_TOKEN: run.bridge.token, SKYDIVE_MODEL: route.model },
+      env: { ...process.env, ...env, SKYDIVE_API_BASE_URL: run.bridge.url, SKYDIVE_API_TOKEN: run.bridge.token, SKYDIVE_MODEL: route.model,
+        ...(route.coordSpace && { SKYDIVE_MCP_COORD_SPACE: route.coordSpace }) },
       stdio: ['pipe', 'pipe', 'pipe'],
       windowsHide: true,
     })

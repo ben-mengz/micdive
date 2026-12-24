@@ -1,8 +1,8 @@
 {
-  "name": "dsh-click-by-number",
-  "version": "0.2.5",
+  "name": "micdive",
+  "version": "0.3.0",
   "private": true,
-  "description": "Skydive-style computer use for DeepSeek Harness, built on MiniSkydive: talk, and it acts while you speak. Lists the buttons and fields of the window in front with numbers, so the model clicks #12 instead of guessing pixels, and reads every changed field back. macOS, Windows, Linux.",
+  "description": "MicDive: Skydive-style computer use for DeepSeek Harness, built on MiniSkydive: talk, and it acts while you speak. Lists the buttons and fields of the window in front with numbers, so the model clicks #12 instead of guessing pixels, and reads every changed field back. macOS, Windows, Linux.",
   "keywords": [
     "dsh-plugin",
     "deepseek-harness",
@@ -17,7 +17,7 @@
   "license": "Apache-2.0",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/ben-mengz/dsh-click-by-number.git"
+    "url": "git+https://github.com/ben-mengz/micdive.git"
   },
   "main": "./dsh/index.mjs",
   "exports": {
@@ -32,6 +32,7 @@
     "dsh/requirements.txt",
     "dsh/requirements-voice.txt",
     "src/skydive_agent/**/*.py",
+    "NOTICE",
     "src/skydive_agent/_vendor/THIRD_PARTY.md",
     "src/skydive_agent/_vendor/*/LICENSE*"
   ],

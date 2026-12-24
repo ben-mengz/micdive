@@ -7,7 +7,7 @@ Writes one JSON object per line to stdout, everything else goes to stderr. Ends 
   SKYDIVE_API_BASE_URL, SKYDIVE_API_TOKEN, SKYDIVE_MODEL   an OpenAI-compatible vision model
   SKYDIVE_MCP_COORD_SPACE    `pixel` (default) or `normalized`
   SKYDIVE_VOICE_WAV          a recording instead of the microphone, for tests
-  SKYDIVE_VOICE_BAR=0        no status bar on the screen
+  SKYDIVE_VOICE_BAR=0        show nothing on the screen
 """
 from __future__ import annotations
 
@@ -41,13 +41,16 @@ SILERO_SHA256 = "2623a2953f6ff3d2c1e61740c6cdb7168133479b267dfef114a4a3cc5bdd788
 VOICE_RULES = """\
 **In this session:** `run_bash` is switched off; never plan or use it. When an action fails, `say` what failed. Do not open
 another program instead, and never say that something is done when its action failed."""
-ERROR_SHOWN_MS = 8000
-BAR_TITLE, BAR_WIDTH, BAR_HEIGHT = "Voice control", 640, 44
 PERMISSION_LIMIT_S = 300
 SETTINGS_PAGES = {
     "Accessibility": "Privacy_Accessibility", "Screen Recording": "Privacy_ScreenCapture", "Microphone": "Privacy_Microphone",
 }
 SILENCE_LIMIT_S = 5
+SHOWN_ONLY = ("level", "act")  # for the screen, not for the program that started this one
+HANDS = frozenset({  # actions with the mouse or the keyboard
+    "click", "double_click", "right_click", "move", "drag", "scroll", "type", "set", "hotkey", "press", "mouse_down", "mouse_up",
+    "stroke", "circle", "ellipse",
+})
 _events = sys.stdout
 
 
@@ -222,6 +225,15 @@ async def recording(path: str) -> AsyncIterator[bytes]:
         yield bytes(MIC_RATE * 30 // 1000 * 2)
 
 
+def loudness(pcm: bytes) -> float:
+    """From 0, a quiet room, to 1, somebody speaking close to the microphone."""
+    import numpy as np
+
+    samples = np.frombuffer(pcm, np.int16).astype(np.float32) / 32768
+    level = 20 * np.log10(np.sqrt(np.mean(samples**2)) + 1e-6) if len(samples) else -120
+    return float(np.clip((level + 48) / 32, 0, 1))
+
+
 def make_config(runs_dir: str) -> Any:
     from .config import load_config
 
@@ -242,11 +254,11 @@ def make_config(runs_dir: str) -> Any:
     return cfg
 
 
-async def run(report: Any, commands: "queue.Queue[str]") -> None:
+async def run(report: Any, commands: "queue.Queue[str]", bar: Any = None) -> None:
     from .agent.runtime import SkyDiveRuntime
     from .api.skydive_session import SkydiveAppSession
 
-    with tempfile.TemporaryDirectory(prefix="click-by-number-", ignore_cleanup_errors=True) as runs_dir:
+    with tempfile.TemporaryDirectory(prefix="micdive-", ignore_cleanup_errors=True) as runs_dir:
         if not await wait_for_permissions(report, commands):
             return
         report("state", text="Preparing speech recognition")
@@ -255,13 +267,18 @@ async def run(report: Any, commands: "queue.Queue[str]") -> None:
         client = LocalClient(report)
         session = SkydiveAppSession(client, base)
 
-        async def stop_when_refused(event: Any) -> None:
+        async def watch_actions(event: Any) -> None:
+            if event.type in ("action.emit", "action.result") and event.data["verb"] in HANDS:
+                if bar is not None:
+                    await bar.step_aside(event.type == "action.emit")
+                if event.type == "action.result":
+                    report("act", text=event.data["verb"])
             if event.type == "action.result" and "Accessibility permission" in (event.data.get("error") or ""):
                 missing = missing_permissions()
                 report("error", text=ask_for_permissions(missing) if missing else event.data["error"])
                 client.close()
 
-        session.runtime.on_event(stop_when_refused)
+        session.runtime.on_event(watch_actions)
         client.post("session.create", modes=["drive"], mode="drive", live=True)
         client.post("live.start")
 
@@ -277,6 +294,7 @@ async def run(report: Any, commands: "queue.Queue[str]") -> None:
                     if sys.platform == "darwin":
                         open_settings("Microphone")
                     raise RuntimeError("The microphone delivers no sound. Is it allowed for this program, and switched on?")
+                report("level", value=loudness(pcm))
                 if not ready:
                     ready = True
                     report("ready", text="Listening")
@@ -311,113 +329,26 @@ async def run(report: Any, commands: "queue.Queue[str]") -> None:
             await base.aclose()
 
 
-class StatusBar:
-    """A small bar at the bottom of the screen: what was heard, what is going on, Stop. Drag it out of the way."""
-
-    def __init__(self, commands: "queue.Queue[str]") -> None:
-        import tkinter as tk
-
-        self.updates: queue.Queue[tuple[str, str]] = queue.Queue()
-        mac = sys.platform == "darwin"
-        if mac:
-            import AppKit
-
-            in_use = AppKit.NSWorkspace.sharedWorkspace().frontmostApplication()
-        self.root = tk.Tk()
-        self.root.withdraw()  # macOS keeps the title bar of a window that was already shown
-        if mac:  # no Dock icon
-            AppKit.NSApplication.sharedApplication().setActivationPolicy_(AppKit.NSApplicationActivationPolicyAccessory)
-        self.root.title(BAR_TITLE)
-        self.root.overrideredirect(True)
-        self.root.attributes("-topmost", True)
-        frame = tk.Frame(self.root, bg="#16181d", padx=12, pady=7)
-        frame.pack(fill="both", expand=True)
-        self.state = tk.Label(frame, text="Starting", bg="#16181d", fg="#6ee7a8", font=("TkDefaultFont", 11, "bold"))
-        self.state.pack(side="left")
-        self.text = tk.Label(frame, text="", bg="#16181d", fg="#f2f4f8", font=("TkDefaultFont", 11), anchor="w", padx=12)
-        tk.Button(frame, text="Quit", command=lambda: commands.put("quit"), takefocus=0).pack(side="right")
-        tk.Button(frame, text="Stop", command=lambda: commands.put("stop"), takefocus=0).pack(side="right", padx=6)
-        self.text.pack(side="left", fill="x", expand=True)  # last, so that the buttons keep their size
-        self.x = (self.root.winfo_screenwidth() - BAR_WIDTH) // 2
-        self.bottom = self.root.winfo_screenheight() - 60
-        if mac:  # above the Dock
-            screen = AppKit.NSScreen.screens()[0]
-            self.bottom = int(screen.frame().size.height - screen.visibleFrame().origin.y) - 12
-        self.height = BAR_HEIGHT
-        self._place()
-        self.root.deiconify()
-        self.root.update_idletasks()
-        self.root.attributes("-topmost", True)
-        self.root.after(100, self._place)  # macOS ignores it before a borderless window is shown
-        if mac:
-            self._raise()
-            self.root.after(150, self._raise)
-            if in_use:  # the program in use stays in front
-                in_use.activateWithOptions_(0)
-        for part in (frame, self.state, self.text):
-            part.bind("<ButtonPress-1>", self._grab)
-            part.bind("<B1-Motion>", self._drag)
-
-    def _place(self, height: int | None = None) -> None:
-        """Puts the bar in its place. More text makes it grow upwards."""
-        self.height = height or self.height
-        self.root.geometry(f"{BAR_WIDTH}x{self.height}+{self.x}+{self.bottom - self.height}")
-
-    def _raise(self) -> None:
-        import AppKit
-
-        for window in AppKit.NSApplication.sharedApplication().windows():
-            if window.title() == BAR_TITLE:
-                window.orderFrontRegardless()
-
-    def _grab(self, event: Any) -> None:
-        self._from = (event.x_root - self.root.winfo_x(), event.y_root - self.root.winfo_y())
-
-    def _drag(self, event: Any) -> None:
-        self.x, self.bottom = event.x_root - self._from[0], event.y_root - self._from[1] + self.height
-        self._place()
-
-    def show(self, worker: threading.Thread) -> None:
-        kind = ""
-
-        def tick() -> None:
-            nonlocal kind
-            while not self.updates.empty():
-                kind, text = self.updates.get_nowait()
-                if kind == "state":
-                    self.state.config(text=text)
-                elif kind in ("error", "needs"):  # may need several lines
-                    self.state.config(text="Problem" if kind == "error" else "Not allowed yet")
-                    self.text.config(text=text, wraplength=325, justify="left")
-                    self.root.update_idletasks()
-                    self._place(max(BAR_HEIGHT, self.text.winfo_reqheight() + 14))
-                elif kind == "ready":
-                    self.state.config(text=text)
-                    self.text.config(text="")
-                    self._place(BAR_HEIGHT)
-                elif kind in ("heard", "say"):
-                    self.text.config(text=text if len(text) <= 60 else "…" + text[-59:])
-            if worker.is_alive():
-                self.root.after(80, tick)
-            else:  # an error that ended it stays readable for a moment
-                self.root.after(ERROR_SHOWN_MS if kind == "error" else 0, self.root.destroy)
-
-        tick()
-        self.root.mainloop()
-
-
 def main() -> None:
     drop_bracketed_no_proxy()
     sys.stdout = sys.stderr  # stdout carries only events
     commands: queue.Queue[str] = queue.Queue()
-    bar: StatusBar | None = None
+    bar: Any = None
     if os.environ.get("SKYDIVE_VOICE_BAR") != "0":
         try:
-            bar = StatusBar(commands)
-        except Exception as exc:  # no tkinter, no display
-            print(f"No status bar: {exc}", file=sys.stderr)
+            from .overlay import VoiceOverlay
+
+            bar = VoiceOverlay(commands)
+        except Exception as exc:  # no display
+            print(f"Nothing shown on the screen: {exc}", file=sys.stderr)
 
     def report(kind: str, **data: Any) -> None:
+        if kind in SHOWN_ONLY:
+            if kind == "level" and bar is not None:
+                bar.level = data["value"]
+            elif bar is not None:
+                bar.updates.put((kind, data["text"]))
+            return
         _events.write(json.dumps({"type": kind, **data}) + "\n")
         _events.flush()
         if bar is not None:
@@ -430,7 +361,7 @@ def main() -> None:
 
     def work() -> None:
         try:
-            asyncio.run(run(report, commands))
+            asyncio.run(run(report, commands, bar))
         except Exception as exc:
             report("error", text=str(exc) or type(exc).__name__)
 

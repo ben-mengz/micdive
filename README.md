@@ -1,6 +1,6 @@
-# Click by number: Skydive-style computer use for DeepSeek Harness
+# MicDive: talk, and your computer does it while you speak
 
-Talk to your computer, and it works while you speak. The agent looks at the screen, moves the mouse, types and checks the
+A plugin for DeepSeek Harness (dsh). The agent looks at the screen, moves the mouse, types and checks the
 result, in the programs you already have. In the spirit of OpenAI's Skydive, but open source, inside DeepSeek Harness,
 with the model of your choice, and on Linux as well as Windows and macOS.
 
@@ -25,6 +25,20 @@ mouse, replaces the old text and **reads the field back**, so a number that did 
 
 [中文说明](README.zh-CN.md)
 
+## Built on
+
+| Part | From | Licence |
+| --- | --- | --- |
+| Screenshots, mouse and keyboard, the agent, the voice session, the MCP server | [MiniSkydive](https://github.com/MiG-NJU/MiniSkydive) (Nie et al., [arXiv:2612.35593](https://arxiv.org/pdf/2612.35593)), changed and extended here | Apache-2.0 |
+| Reading the controls of a program | [MacOS-MCP](https://github.com/CursorTouch/MacOS-MCP), [Windows-MCP](https://github.com/CursorTouch/Windows-MCP), which uses [Python-UIAutomation](https://github.com/yinkaisheng/Python-UIAutomation-for-Windows) | MIT, Apache-2.0 |
+| Speech recognition | [SenseVoice](https://github.com/FunAudioLLM/SenseVoice) model of the FunASR / FunAudioLLM team, run by [sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx) | [FunASR model licence](https://github.com/modelscope/FunASR/blob/main/MODEL_LICENSE), Apache-2.0 |
+| Speech detection | [Silero VAD](https://github.com/snakers4/silero-vad) model | MIT |
+| Host and choice of the model | [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness) | |
+| Idea of talking while it works, and of a living shape on the screen | OpenAI's Skydive; no code or graphics of it | |
+
+Made here: the numbered control list with read-back, joining what is said in several breaths, the voice program without a
+separate app, the plugin itself, and the look on the screen (in the colours of Claude). Details in [NOTICE](NOTICE).
+
 ## Install
 
 1. Install [uv](https://docs.astral.sh/uv/). It prepares the Python packages at the first start, which needs the internet
@@ -32,7 +46,7 @@ mouse, replaces the old text and **reads the field back**, so a number that did 
 2. Add the plugin to a profile and restart dsh (0.3.0-rc.4 or later):
 
    ```sh
-   dsh plugin --profile web add github:ben-mengz/dsh-click-by-number
+   dsh plugin --profile web add github:ben-mengz/micdive
    ```
 
 3. macOS: allow **Accessibility** and **Screen Recording** in System Settings for the program that runs dsh (the terminal
@@ -54,17 +68,20 @@ Type `/talk` in dsh and speak. While you are still describing the second step, t
 (One of the tests below: Linux, recorded Chinese speech, a model that needs 2 to 3 seconds for each step. A faster model
 keeps up better.)
 
-- **Interrupt:** say "stop" or "停", click **Stop** on the small bar at the bottom of the screen, or press Esc (macOS,
+- **Interrupt:** say "stop" or "停", click the square on the bar at the bottom of the screen, or press Esc (macOS,
   Windows). When you begin a sentence with "no", "wait" or "不对", it holds until you have finished.
-- **End:** type `/talk` again, and dsh shows what was heard. **Quit** on the bar or Esc twice end it too.
+- **End:** type `/talk` again, and dsh shows what was heard. The cross on the bar or Esc twice end it too.
 - Speech is recognised on your computer (Chinese, Cantonese, English, Japanese, Korean). Audio does not leave it; the
   recognised words and screenshots go to the model chosen in the dsh session, without separate key or account.
 - The first start downloads the speech recognition, about 230 MB.
+- On the screen a drop moves with your voice, and below it stands what was heard. While the agent works, a light follows the
+  pointer and a ring shows each click. Drag the drop to move the bar. The agent's own clicks go through it.
 - It answers in writing on the bar, not with a voice.
 - The model needs image input; without it `/talk` says so and does not start.
 - If macOS has not allowed Accessibility or Screen Recording, `/talk` opens the right page of System Settings, says which
   app to switch on, and starts by itself once that is done.
-- macOS asks for the microphone as well. Debian and Ubuntu need `libportaudio2`, and `python3-tk` for the bar.
+- macOS asks for the microphone as well. Debian and Ubuntu need `libportaudio2`. On Linux the soft light
+  needs a compositor, which most desktops have.
 - While you talk, the agent of the chat cannot operate the desktop, so that two do not pull the same mouse.
 - dsh keeps the screenshots of a voice session in `$DSH_HOME/attachments`.
 
@@ -133,7 +150,7 @@ plugin settings**.
 In `$DSH_HOME/profiles/<profile>/cordis.patch.yml`:
 
 ```yaml
-- id: click-by-number
+- id: micdive
   config:
     coordSpace: normalized
 ```
@@ -141,7 +158,8 @@ In `$DSH_HOME/profiles/<profile>/cordis.patch.yml`:
 | Field | Default | Meaning |
 | --- | --- | --- |
 | `approval` | `session` | `session`: ask once per session. `never`: do not ask |
-| `coordSpace` | `pixel` | `normalized` for models that give positions from 0 to 1000 |
+| `tools` | `true` | `false`: no desktop tools in the chat, only `/talk` |
+| `coordSpace` | `auto` | how the model gives positions: `pixel`, or `normalized` for 0 to 1000. `auto`: `/talk` goes by the name of the model, the tools use pixels |
 | `controlTable` | `true` | `false`: screenshots only |
 | `python` | `3.12`, on Linux `/usr/bin/python3` | Python 3.11 or later for uv: a version or a path |
 | `uv` | found by itself | path of uv |
@@ -188,12 +206,12 @@ In the web interface of dsh, the question before the first use and the Stop butt
 
 ## Known limits
 
-- Voice has not been tried with a real microphone or a real voice, nor on Windows. A first try on macOS failed because Accessibility was not allowed: the agent
-  opened other programs instead of saying so. It now asks for the permission first; macOS is not yet tested again. In a noisy room it may act on
+- Voice with a real microphone has been tried once, by the author on macOS (version 0.2.5, inside the EDMORE app), and
+  worked. It has not been tried on Windows. The first try failed because Accessibility was not allowed; since then it asks. In a noisy room it may act on
   what others say.
 - A sentence spoken without any pause is mostly carried out after it ends.
 - In a new, empty session dsh does not show the answer of `/talk`; look at the bar.
-- Never run on macOS as this plugin; the reading code was tried there in another program. The DSH desktop app and
+- The desktop tools in the chat have not been run on macOS, only `/talk`. The DSH desktop app and
   DeepSeek's own models are untried.
 - Some programs publish few controls or none. Then only the screenshot is used.
 - Linux: `set #N` on a combined text and list field opens the list instead of typing. The model then has to click and type.
@@ -206,14 +224,7 @@ node --test dsh/test.mjs    # needs @deepseek-ai/dsh-mcp-client and @deepseek-ai
 
 ## Licence and credits
 
-Apache-2.0 ([LICENSE](LICENSE)). The mouse, keyboard and screenshot code, the voice session and the MCP server come from
-[MiniSkydive](https://github.com/MiG-NJU/MiniSkydive) (Nie et al., [arXiv:2612.35593](https://arxiv.org/pdf/2612.35593),
-Apache-2.0, commit 5af5911). Changed here: `mcp_server.py`, `actions/`, `agent/`, `api/`,
-`audio/__init__.py`, `config.py`, `context/`, `types.py`. New: `controls/`, `voice.py` and `dsh/`; the apps are
-left out. Speech recognition is [SenseVoice](https://github.com/FunAudioLLM/SenseVoice) through
-[sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx), speech detection is
-[Silero VAD](https://github.com/snakers4/silero-vad); both models are downloaded, not part of this repository. The reading libraries are from [MacOS-MCP](https://github.com/CursorTouch/MacOS-MCP) and
-[Windows-MCP](https://github.com/CursorTouch/Windows-MCP) (MIT), see
+Apache-2.0 ([LICENSE](LICENSE)). What it is built on, with sources, versions and licences: [NOTICE](NOTICE) and
 [THIRD_PARTY.md](src/skydive_agent/_vendor/THIRD_PARTY.md).
 
-Not a product of OpenAI, DeepSeek or the MiniSkydive authors. Skydive is a product of OpenAI.
+Not a product of OpenAI, Anthropic, DeepSeek, Alibaba or the MiniSkydive authors. Skydive is a product of OpenAI.

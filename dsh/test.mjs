@@ -4,7 +4,7 @@ import { existsSync, mkdtempSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { test } from 'node:test'
-import { apply, Config, findUv, serverCommand } from './index.mjs'
+import { apply, Config, coordSpaceOf, findUv, serverCommand } from './index.mjs'
 import { startModelBridge } from './model-bridge.mjs'
 import { VoiceControl } from './voice.mjs'
 
@@ -84,6 +84,20 @@ test('starts the server of this package', async () => {
   assert.equal(env.SKYDIVE_CONTROL_TABLE, '0')
   assert.equal(serverCommand(config({ python: '3.13' }), 'darwin').args[3], '3.13')
   assert.equal(serverCommand(config(), 'darwin').args[3], '3.12')
+})
+
+test('without tools only /talk is there', async () => {
+  const host = fakeHost()
+  await apply(host.ctx, config({ tools: false }))
+  assert.equal(host.mounted, undefined)
+  assert.equal(host.talk.name, 'talk')
+})
+
+test('positions follow the model unless they are set', () => {
+  assert.equal(coordSpaceOf('auto', 'llm3'), 'normalized')
+  assert.equal(coordSpaceOf('auto', 'Qwen3-VL-235B'), 'normalized')
+  assert.equal(coordSpaceOf('auto', 'claude-opus-5-6'), 'pixel')
+  assert.equal(coordSpaceOf('pixel', 'llm3'), 'pixel')
 })
 
 test('finds uv outside PATH, as apps started from the Dock need', () => {

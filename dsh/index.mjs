@@ -10,7 +10,7 @@ import * as McpClient from '@deepseek-ai/dsh-mcp-client'
 import z from '@deepseek-ai/schemastery'
 import { VoiceControl } from './voice.mjs'
 
-export const name = 'click-by-number'
+export const name = 'micdive'
 export const inject = ['tools']
 
 const SERVER = 'desktop'
@@ -21,8 +21,9 @@ const ROOT = fileURLToPath(new URL('..', import.meta.url))
 export const Config = z.object({
   approval: z.union(['session', 'never']).default('session')
     .description('session: ask once per session before the desktop is read or operated. never: do not ask.'),
-  coordSpace: z.union(['pixel', 'normalized']).default('pixel')
-    .description('How the model gives positions: pixels of the screenshot, or 0 to 1000.'),
+  tools: z.boolean().default(true).description('Give the agent of the chat the desktop tools. Without them only /talk is there.'),
+  coordSpace: z.union(['auto', 'pixel', 'normalized']).default('auto')
+    .description('How the model gives positions: pixels of the screenshot, or 0 to 1000. auto: /talk goes by the name of the model, the tools use pixels.'),
   controlTable: z.boolean().default(true).description('List the controls of the window in front.'),
   python: z.string().description('Python (3.11 or later) that uv uses: a version or a path. Default: 3.12, on Linux the system\'s python3.'),
   uv: z.string().description('Path of uv, if it is not found by itself.'),
@@ -47,7 +48,7 @@ export function findUv(env = process.env, platform = process.platform, exists = 
 export function serverCommand(config, platform = process.platform, module = 'skydive_agent.mcp_server', requirements = 'requirements.txt') {
   const uv = config.uv || findUv()
   if (!uv) {
-    throw new Error('Click by number needs uv to prepare its Python. Install it from https://docs.astral.sh/uv/ and restart dsh.')
+    throw new Error('MicDive needs uv to prepare its Python. Install it from https://docs.astral.sh/uv/ and restart dsh.')
   }
   // On Linux the control list needs the system's python3-gi, which only the system's Python can load.
   const python = config.python || (platform === 'linux' && existsSync('/usr/bin/python3') ? '/usr/bin/python3' : '3.12')
@@ -56,6 +57,12 @@ export function serverCommand(config, platform = process.platform, module = 'sky
     args: ['run', '--no-project', '--python', python, '--with-requirements', join(ROOT, 'dsh', requirements),
       'python', '-m', module],
   }
+}
+
+/** Qwen3-VL, Gemini and GLM give positions from 0 to 1000; llm3 is such a model under the name its server gives it. */
+export function coordSpaceOf(setting, model) {
+  if (setting !== 'auto') return setting
+  return /qwen-?3|qwen.*vl-?max|gemini|glm|llm3/i.test(model) ? 'normalized' : 'pixel'
 }
 
 /** Full access already means "do not ask" for every other tool of dsh. */
@@ -87,7 +94,9 @@ function addVoice(ctx, config, env) {
               + 'Switch image input on in the settings of this model, or choose another model.' }
           }
         }
-        return voice.toggle(model && { provider: model.provider, model: model.model })
+        return voice.toggle(model && {
+          provider: model.provider, model: model.model, coordSpace: coordSpaceOf(config.coordSpace, model.model),
+        })
       },
     })
     inner.on('tools/pre-execute', async (exec, next) => {
@@ -98,14 +107,15 @@ function addVoice(ctx, config, env) {
 }
 
 export async function apply(ctx, config) {
-  const { command, args } = serverCommand(config)
   const env = {
     PYTHONPATH: join(ROOT, 'src'),
     PYTHONDONTWRITEBYTECODE: '1',
-    SKYDIVE_MCP_COORD_SPACE: config.coordSpace,
+    SKYDIVE_MCP_COORD_SPACE: config.coordSpace === 'normalized' ? 'normalized' : 'pixel',
     SKYDIVE_CONTROL_TABLE: config.controlTable ? '1' : '0',
   }
   addVoice(ctx, config, env)
+  if (!config.tools) return
+  const { command, args } = serverCommand(config)
 
   if (config.approval === 'session') {
     const allowed = new WeakSet()
