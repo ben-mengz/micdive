@@ -18,25 +18,42 @@ Windows-MCP, https://github.com/CursorTouch/Windows-MCP, commit 6c228e1, MIT
 
 Downloaded at the first start, not part of this repository
 ----------------------------------------------------------
-SenseVoice Small, https://github.com/FunAudioLLM/SenseVoice, by the FunASR / FunAudioLLM team of Alibaba Group
-  The speech recognition model. FunASR Model Open Source License Agreement 1.1, which asks for this attribution:
-  https://github.com/modelscope/FunASR/blob/main/MODEL_LICENSE. Used in the ONNX form published by the sherpa-onnx project.
-Qwen3-ASR 0.6B, https://github.com/QwenLM/Qwen3-ASR, by the Qwen team of Alibaba Cloud, Apache License 2.0
+SenseVoiceSmall by FunAudioLLM / FunASR, Alibaba Group.
+  Original model: https://huggingface.co/FunAudioLLM/SenseVoiceSmall
+  FunASR Model License v1.1 and SenseVoiceSmall clarification:
+  https://github.com/QwenAudio/SenseVoice/blob/995f3f014d60436dd3f0272b1cad4daa6a46d35c/MODEL_LICENSE.md
+  ONNX conversion distributed by sherpa-onnx:
+  https://huggingface.co/csukuangfj/sherpa-onnx-sense-voice-zh-en-ja-ko-yue-2024-07-17
+Qwen3-ASR 0.6B, https://huggingface.co/Qwen/Qwen3-ASR-0.6B, by the Qwen team of Alibaba Cloud, Apache License 2.0
   Speech recognition model, downloaded only if the user chooses it in the desktop app. ONNX form exported by
-  https://github.com/Wasser1462/Qwen3-ASR-onnx, published by the sherpa-onnx project.
-Silero VAD, https://github.com/snakers4/silero-vad, by the Silero Team, MIT
-  The speech detection model.
-sherpa-onnx, https://github.com/k2-fsa/sherpa-onnx, Apache License 2.0, runs SenseVoice; ONNX Runtime, MIT, runs Silero VAD.
-The other Python packages are listed in dsh/requirements.txt and dsh/requirements-voice.txt and keep their own licences.
+  https://github.com/Wasser1462/Qwen3-ASR-onnx, distributed by https://huggingface.co/csukuangfj2/sherpa-onnx-qwen3-asr-0.6B-int8-2026-03-25.
+
+Silero VAD (downloaded by the plugin; bundled in the desktop installer)
+---------------------------------------------------------------------
+Silero VAD, https://github.com/snakers4/silero-vad, Copyright (c) 2020-present Silero Team, MIT.
+  Speech detection model, sourced from https://huggingface.co/deepghs/silero-vad-onnx (MIT).
+  The SHA-256 of silero_vad.onnx used here is 2623a2953f6ff3d2c1e61740c6cdb7168133479b267dfef114a4a3cc5bdd788f.
+  Full upstream licence: desktop/third-party-licenses/silero-vad-LICENSE.txt.
+
+Python runtime dependencies
+---------------------------
+sherpa-onnx and sherpa-onnx-core, https://github.com/k2-fsa/sherpa-onnx, Apache License 2.0, run speech recognition;
+  ONNX Runtime, MIT, runs Silero VAD. The other Python packages are listed in dsh/requirements.txt and
+  dsh/requirements-voice.txt and retain their own licences.
 
 In the installers of the desktop app (folder desktop/)
 ----------------------------------------------------
 Electron, https://www.electronjs.org, MIT, with Chromium and Node.js; their licences are in the installed app.
 Python, https://www.python.org, PSF License, in the build of https://github.com/astral-sh/python-build-standalone.
-The Python packages of dsh/requirements-voice.txt, each with its licence in its dist-info folder.
-Silero VAD (see above) comes with the installer; SenseVoice is downloaded at the first use.
-ui/speech-check.wav is synthetic speech: Piper, https://github.com/OHF-Voice/piper1-gpl, voice en_US-ljspeech-medium, trained on
-the LJ Speech Dataset (public domain).
+The Python packages of dsh/requirements-voice.txt. Wheel-supplied licence/notice files are retained in
+  their dist-info directories or package directories (for example, onnxruntime/LICENSE and ThirdPartyNotices.txt).
+  Supplemental verified upstream licence texts for sherpa-onnx/core and PyObjC (macOS only) are in third-party-licenses.
+  The source paths and versions are listed in desktop/third-party-licenses/README.md.
+Silero VAD (see above) comes with the installer, together with its MIT licence; SenseVoiceSmall is downloaded at the first use.
+  The SenseVoiceSmall model licence/clarification is included in third-party-licenses.
+ui/speech-check.wav is synthetic speech: Piper, https://github.com/OHF-Voice/piper1-gpl, voice en_US-ljspeech-medium,
+  https://huggingface.co/rhasspy/piper-voices/blob/main/en/en_US/ljspeech/medium/MODEL_CARD,
+  trained on the LJ Speech Dataset (public domain in the US; https://keithito.com/LJ-Speech-Dataset/).
 
 Ideas, no code or graphics
 --------------------------

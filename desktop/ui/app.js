@@ -167,7 +167,8 @@ async function connect(name, button) {
 
 const ORIGINS = [
   ['MiniSkydive', 'https://github.com/MiG-NJU/MiniSkydive', 'Apache-2.0'],
-  ['SenseVoice', 'https://github.com/FunAudioLLM/SenseVoice', 'FunASR Model License', 'about.asr'],
+  ['SenseVoiceSmall (FunAudioLLM / FunASR, Alibaba Group)', 'https://huggingface.co/FunAudioLLM/SenseVoiceSmall', 'FunASR Model License v1.1', 'about.asr'],
+  ['SenseVoiceSmall license and clarification', 'https://github.com/QwenAudio/SenseVoice/blob/995f3f014d60436dd3f0272b1cad4daa6a46d35c/MODEL_LICENSE.md', 'FunASR Model License v1.1'],
   ['Qwen3-ASR', 'https://github.com/QwenLM/Qwen3-ASR', 'Apache-2.0', 'about.asrChoice'],
   ['sherpa-onnx', 'https://github.com/k2-fsa/sherpa-onnx', 'Apache-2.0', 'about.sherpa'],
   ['Silero VAD', 'https://github.com/snakers4/silero-vad', 'MIT', 'about.vad'],

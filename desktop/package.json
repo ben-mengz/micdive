@@ -30,7 +30,8 @@
       { "from": "vendor/silero_vad.onnx", "to": "agent/python/silero_vad.onnx" },
       { "from": "../src", "to": "agent/src", "filter": ["**/*.py", "**/LICENSE*", "**/THIRD_PARTY.md"] },
       { "from": "../LICENSE", "to": "LICENSE.txt" },
-      { "from": "../NOTICE", "to": "NOTICE.txt" }
+      { "from": "../NOTICE", "to": "NOTICE.txt" },
+      { "from": "third-party-licenses", "to": "third-party-licenses" }
     ],
     "mac": {
       "target": ["dmg"],

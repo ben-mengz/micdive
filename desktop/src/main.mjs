@@ -27,6 +27,8 @@ const PAGES = {
 }
 const LINKS = new Set([
   'https://github.com/MiG-NJU/MiniSkydive', 'https://arxiv.org/abs/2612.35593', 'https://github.com/FunAudioLLM/SenseVoice',
+  'https://huggingface.co/FunAudioLLM/SenseVoiceSmall',
+  'https://github.com/QwenAudio/SenseVoice/blob/995f3f014d60436dd3f0272b1cad4daa6a46d35c/MODEL_LICENSE.md',
   'https://github.com/k2-fsa/sherpa-onnx', 'https://github.com/QwenLM/Qwen3-ASR', 'https://github.com/snakers4/silero-vad', 'https://github.com/CursorTouch/MacOS-MCP',
   'https://github.com/CursorTouch/Windows-MCP', 'https://github.com/yinkaisheng/Python-UIAutomation-for-Windows',
   'https://www.electronjs.org', 'https://www.python.org',
