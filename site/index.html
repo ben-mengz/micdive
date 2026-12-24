@@ -1,0 +1,147 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>MicDive</title>
+<meta name="claude:search" content="Product page for MicDive, a voice-controlled computer agent that comes as a desktop app and as a plugin for DeepSeek Harness. Shows a recorded demo, how to connect Claude Code over MCP, test results and the open-source projects it is built on. Terracotta colour fields, English and Chinese.">
+<meta name="viewport" content="width=device-width">
+<link rel="icon" href="icon.png">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;600;800&display=swap">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fff,#1c1613);--ink:light-dark(#262522,#f7efe9);--soft:light-dark(#625c56,#c3b4a9);--line:light-dark(#e4dcd5,#43362e);--clay:#b84e2e;--peach:light-dark(#fbdccc,#4a2719);--link:light-dark(#a33f20,#f4a585)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html{scroll-behavior:smooth}
+body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.55 Figtree,"PingFang SC","Microsoft YaHei",sans-serif;overflow-x:clip}
+:lang(en) .zh,:lang(zh) .en{display:none}
+.band{padding:clamp(40px,6vw,84px) max(5vw,16px)}.band>*{max-width:1240px;margin-inline:auto}
+.clay{background:var(--clay);color:#fff}.peach{background:var(--peach)}
+header{display:flex;flex-wrap:wrap;align-items:center;gap:4px 22px;padding:12px max(5vw,16px);background:var(--clay);color:#fff}
+header b{font-size:21px;font-weight:800;margin-right:auto}header a,header button{color:#fff;font:600 16px/44px Figtree,"PingFang SC",sans-serif;text-decoration:none}
+header button{background:none;border:1px solid #ffffff90;border-radius:22px;padding:0 16px;line-height:42px;cursor:pointer}
+a{color:var(--link)}:focus-visible{outline:3px solid #f4bea4;outline-offset:3px}
+h1{font-size:clamp(36px,5vw,52px);line-height:1.05;font-weight:800;margin:0 0 16px;text-wrap:balance}
+h2{font-size:clamp(28px,3.6vw,40px);line-height:1.1;font-weight:800;margin:0 auto 14px;text-wrap:balance}
+h3{font-size:21px;line-height:1.25;margin:0 0 6px}
+p{max-width:68ch;margin:0 0 14px}.band>p{margin-inline:auto;max-width:1240px}.band>p>span{display:inline-block;max-width:70ch}:lang(en) .band>p>.zh,:lang(zh) .band>p>.en{display:none}
+.small{font-size:15px;color:var(--soft)}.clay .small{color:#ffe9df}
+.hero{padding-top:28px}.hero>div{display:grid;grid-template-columns:minmax(0,4fr) minmax(0,7fr);gap:clamp(24px,4vw,56px);align-items:center}
+video,img{display:block;width:100%;height:auto;border-radius:12px}figure{margin:0}figcaption{font-size:15px;margin-top:10px}
+.two{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:clamp(24px,4vw,56px)}
+.two img{border:1px solid var(--line);margin-bottom:16px}
+pre{overflow-x:auto;background:#262522;color:#faf9f5;padding:16px 18px;border-radius:10px;font:15px/1.6 ui-monospace,Menlo,Consolas,monospace;margin:0 0 14px}
+ul{padding-left:1.2em;margin:0 0 14px}li{margin-bottom:6px}
+.steps{list-style:none;padding:0;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:24px;margin-top:24px}.steps li{border-top:3px solid var(--clay);padding-top:12px;margin:0}
+.bars{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:28px 48px;margin-top:26px}
+.bar{display:grid;grid-template-columns:minmax(0,1fr) 62px;align-items:center;gap:2px 10px;margin-top:8px;font-size:15px}.bar i{grid-column:1;height:18px;border-radius:4px;background:var(--soft)}.bar.new i{background:light-dark(#b84e2e,#e58560)}.bar span{grid-column:1/-1}.bar b{font-size:19px;white-space:nowrap}
+table{width:100%;border-collapse:collapse;margin-top:20px}th,td{text-align:left;vertical-align:top;padding:11px 16px 11px 0;border-bottom:1px solid var(--line)}
+footer{padding:30px max(5vw,16px);background:#262522;color:#e9dfd7;font-size:15px}footer p{max-width:90ch}footer a{color:#f4bea4}
+@media(max-width:860px){.hero>div,.two,.bars{grid-template-columns:minmax(0,1fr)}.steps{grid-template-columns:repeat(2,minmax(0,1fr))}.hero>div{gap:20px}}
+@media(max-width:600px){header a{display:none}.steps{grid-template-columns:minmax(0,1fr)}thead{display:none}tr{display:block;padding:12px 0;border-bottom:1px solid var(--line)}td{display:block;border:0;padding:1px 0}td:first-child{font-weight:600}}
+@media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}}
+</style>
+</head>
+<body>
+<header><b>MicDive</b>
+<a href="#app"><span class="en">App</span><span class="zh">桌面 app</span></a><a href="#plugin"><span class="en">Plugin</span><span class="zh">插件</span></a><a href="#claude-code">Claude Code</a><a href="#built-on"><span class="en">Built on</span><span class="zh">基于什么</span></a>
+<button id="lang" type="button"><span class="en" lang="zh">中文</span><span class="zh" lang="en">English</span></button></header>
+<main>
+<section class="band clay hero"><div>
+<div><h1><span class="en">Talk, and your computer does it</span><span class="zh">你说话，电脑动手</span></h1>
+<p class="en">MicDive looks at the screen, moves the mouse, types and checks the result, in the programs you already have. It starts while you are still speaking.</p>
+<p class="zh">MicDive 看屏幕、动鼠标、打字，再检查结果，用的就是你电脑上已有的程序。你还在说，它就开始做了。</p>
+<p class="small en">A desktop app, and a plugin for DeepSeek Harness. Open source, Apache-2.0, built on MiniSkydive. Not released yet.</p>
+<p class="small zh">有桌面 app，也有 DeepSeek Harness 插件。开源，Apache-2.0，基于 MiniSkydive。尚未发布。</p></div>
+<figure><video src="demo.mp4" poster="demo.jpg" controls playsinline preload="metadata" width="1440" height="900"></video>
+<figcaption class="small"><span class="en">“Set the quantity to 37, choose express shipping and save the order.” The MicDive app on Linux, in real time, with computer-generated speech.</span><span class="zh">“把数量设成 37，选快递 Express，然后保存订单。”MicDive app 在 Linux 上的实时录像，没有加速，语音是电脑合成的英文。</span></figcaption></figure>
+</div></section>
+
+<section class="band"><h2><span class="en">It reads the buttons, so it does not have to guess</span><span class="zh">它读得到按钮，不用猜位置</span></h2>
+<div class="two"><div>
+<p class="en">With each screenshot the model gets a numbered list of the buttons and fields in the window in front, read from the program itself. It answers with a number. MicDive finds the control, clicks it with the real mouse, and reads a field back after typing.</p>
+<p class="zh">除了截图，模型还会拿到一份编号清单，列出最前面窗口里的按钮和输入框，内容直接从程序里读出。模型只要回答编号，MicDive 就找到它、用真实鼠标点击，填完数字还会读回来核对。</p>
+<p class="en">What is not in the list, such as spreadsheet cells and drawings, is operated from the screenshot.</p><p class="zh">清单里没有的东西，比如表格单元格和图形，就看截图操作。</p></div>
+<pre>#13 field "Quantity" = "2"
+#16 combobox "Shipping" = "Standard"
+#19 button "Save order"
+
+set #13 "37"
+click #19</pre></div>
+<div class="bars" id="bars"></div>
+<p class="small" style="margin-top:22px"><span class="en">Measured on the control panel of a simulated device with MiniSkydive’s own agent, same model, 60 s limit, December 2026. In the Linux test, five MiniSkydive runs were reported as done but wrong. Ten mixed tasks on Windows came out equal at 29 of 30. The numbers of runs are small.</span><span class="zh">在一台模拟设备的控制面板上测得，用 MiniSkydive 自己的 agent 和同一个模型，限时 60 秒，2026 年 12 月。Linux 测试里，MiniSkydive 有 5 次报告完成但结果不对。Windows 上十项混合任务两边持平，都是 30 次里成功 29 次。测试次数不多。</span></p></section>
+
+<section class="band peach" id="app"><h2><span class="en">The app: open it and talk</span><span class="zh">桌面 app：打开就能说</span></h2>
+<p><span class="en">For macOS (Apple silicon, 14 or later) and Windows 10 or 11. Python and all packages are inside, so there is nothing else to install.</span><span class="zh">支持 macOS（Apple 芯片，14 或更新）和 Windows 10、11。Python 和所有依赖都在里面，不用另外安装。</span></p>
+<div class="two" style="margin-top:24px"><div><img src="model.jpg" width="1520" height="1080" alt="Model page of the MicDive settings with a tested API">
+<h3><span class="en">Your own model</span><span class="zh">用你自己的模型</span></h3><p class="en">Add one or several APIs, find their models and test them. The test shows whether the model reads pictures and how fast it answers. MicDive needs a model that reads pictures.</p><p class="zh">可以添加一个或多个 API，查找模型并测试。测试会告诉你它能不能看图、回答有多快。MicDive 需要能看图的模型。</p></div>
+<div><img src="programs.jpg" width="1520" height="1080" alt="Page for connecting Claude Code, Claude Desktop and Cursor">
+<h3><span class="en">Open to other AI programs</span><span class="zh">别的 AI 程序也能用</span></h3><p class="en">Claude Code, Claude Desktop and Cursor connect with one click. For the rest, copy the MCP configuration.</p><p class="zh">Claude Code、Claude Desktop 和 Cursor 一键连接。其他程序复制 MCP 设置就行。</p></div></div>
+<ol class="steps"><li><h3><span class="en">Install</span><span class="zh">安装</span></h3><span class="en">The app has no paid signature, so macOS and Windows ask once whether to open it.</span><span class="zh">app 没有付费签名，macOS 和 Windows 第一次会问你要不要打开。</span></li>
+<li><h3><span class="en">Add a model</span><span class="zh">添加模型</span></h3><span class="en">Enter the key, find models, test.</span><span class="zh">填 key，查找模型，测试。</span></li>
+<li><h3><span class="en">Allow it</span><span class="zh">允许权限</span></h3><span class="en">On macOS: Accessibility, Screen Recording and Microphone. The app leads you there.</span><span class="zh">macOS 需要辅助功能、屏幕录制和麦克风，app 会带你去设置。</span></li>
+<li><h3><span class="en">Talk</span><span class="zh">说话</span></h3><span class="en">⌘⇧Space, on Windows Ctrl+Shift+Space. Say “stop” or press Esc to interrupt. Typing works too.</span><span class="zh">⌘⇧空格，Windows 是 Ctrl+Shift+空格。说“停”或按 Esc 打断。也可以打字。</span></li></ol></section>
+
+<section class="band" id="claude-code"><h2><span class="en">Use it from Claude Code</span><span class="zh">在 Claude Code 里直接用</span></h2>
+<div class="two"><div><p class="en">In the app, open <b>Connect AI programs</b> and press <b>Connect</b> beside Claude Code. Restart Claude Code and ask:</p><p class="zh">在 app 里打开<b>连接其他 AI</b>，点 Claude Code 旁边的<b>连接</b>。重启 Claude Code，然后说：</p>
+<pre><span class="en">Look at my screen with micdive and
+set the quantity in the order form to 37.</span><span class="zh">用 micdive 看看我的屏幕，
+把订单表单里的数量改成 37。</span></pre></div>
+<ul><li class="en">Claude Code sees the screen and gives single commands, or hands a whole task to MicDive’s own agent.</li><li class="zh">Claude Code 可以自己看屏幕、一步步操作，也可以把整个任务交给 MicDive 的 agent。</li>
+<li class="en">The first time a program wants to act, MicDive asks you. You allow it once or always.</li><li class="zh">某个程序第一次要操作时，MicDive 会问你，可以只允许一次，也可以一直允许。</li>
+<li class="en">A bar on the screen says which program is working, with a Stop button.</li><li class="zh">屏幕上会显示是哪个程序在操作，并有停止按钮。</li>
+<li class="en">The server listens on your computer only and needs an access key.</li><li class="zh">服务只在你自己的电脑上，并且需要访问密钥。</li></ul></div></section>
+
+<section class="band clay" id="plugin"><h2><span class="en">The plugin: inside DeepSeek Harness</span><span class="zh">插件：装进 DeepSeek Harness</span></h2>
+<div class="two"><div><p class="en">Install it with one command, then type <b>/talk</b> and speak. It uses the model you chose in dsh, with no extra key. The chat can operate the desktop as well. macOS, Windows and Linux; needs dsh 0.3.0-rc.4 or later and uv.</p><p class="zh">一条命令装好，输入 <b>/talk</b> 就能说话。它用你在 dsh 里选好的模型，不用另外填 key。在聊天里打字也能让它操作桌面。支持 macOS、Windows 和 Linux，需要 dsh 0.3.0-rc.4 或更新版本，以及 uv。</p></div>
+<pre>dsh plugin --profile web add \
+  github:ben-mengz/micdive</pre></div></section>
+
+<section class="band"><h2><span class="en">What leaves your computer</span><span class="zh">哪些内容会离开你的电脑</span></h2>
+<div class="two"><div><h3><span class="en">Stays here</span><span class="zh">留在本机</span></h3><p class="en">Your voice. Speech is recognised on your computer, in Chinese, Cantonese, English, Japanese and Korean. The recognition model, about 230 MB, is downloaded once. The app stores API keys encrypted.</p><p class="zh">你的声音。语音识别在你的电脑上完成，支持普通话、粤语、英语、日语和韩语。识别模型约 230 MB，只下载一次。app 会加密保存 API key。</p></div>
+<div><h3><span class="en">Goes to the model you chose</span><span class="zh">发给你选的模型</span></h3><p class="en">The recognised words, screenshots and the list of controls. Text in password fields is left out of the list, but a screenshot shows whatever the program shows.</p><p class="zh">识别出的文字、截图和控件清单。清单不包含密码框的内容，但截图里程序显示什么就有什么。</p></div></div></section>
+
+<section class="band peach" id="built-on"><h2><span class="en">Built on MiniSkydive and other open work</span><span class="zh">基于 MiniSkydive 和其他开源项目</span></h2>
+<p><span class="en">MicDive is a changed and extended MiniSkydive, the open re-creation of OpenAI’s Skydive. The idea of talking while it works comes from Skydive; no code or graphics of it are used.</span><span class="zh">MicDive 是在 MiniSkydive 上修改和扩展而来的，MiniSkydive 是 OpenAI Skydive 的开源复现。边说边做的想法来自 Skydive，但没有用它的代码和图形。</span></p>
+<table><thead><tr><th><span class="en">From</span><span class="zh">来源</span></th><th><span class="en">What it does here</span><span class="zh">在这里做什么</span></th><th><span class="en">Licence</span><span class="zh">许可证</span></th></tr></thead><tbody id="src"></tbody></table>
+<p style="margin-top:22px"><span class="en"><b>Made for MicDive:</b> the numbered control list with read-back, joining what you say in several breaths, the look on the screen, the desktop app with its model test and MCP connection, and the dsh plugin.</span><span class="zh"><b>MicDive 自己做的：</b>带读回核对的编号清单、把分几口气说的话接起来、屏幕上的动效、桌面 app（包括模型测试和 MCP 连接），以及 dsh 插件。</span></p></section>
+
+<section class="band"><h2><span class="en">What has been tested, and what has not</span><span class="zh">测过什么，没测过什么</span></h2>
+<div class="two"><div><h3><span class="en">Tested</span><span class="zh">测过</span></h3><ul>
+<li class="en">App on Linux: typed, and spoken in English and Chinese with recorded computer speech. The order came out right.</li><li class="zh">app 在 Linux 上：打字，以及用合成的中英文语音，订单都填对了。</li>
+<li class="en">MCP with a test program: screenshot, changing a field, a whole task, cancelling, refusing.</li><li class="zh">用测试程序试过 MCP：截图、改输入框、整个任务、取消、拒绝。</li>
+<li class="en">Plugin: tools on Linux and Windows. Voice with recorded speech on Linux, and one person’s own voice on a Mac.</li><li class="zh">插件：工具在 Linux 和 Windows 上测过。语音在 Linux 上用录音测过，在一台 Mac 上有一个人用真声试过。</li></ul></div>
+<div><h3><span class="en">Not yet</span><span class="zh">还没有</span></h3><ul>
+<li class="en">The app operating a Mac or a Windows computer, and the app with a real microphone.</li><li class="zh">app 在 Mac 和 Windows 上实际操作，以及 app 用真的麦克风。</li>
+<li class="en">A task carried out by Claude Code itself. So far it only reports MicDive as connected.</li><li class="zh">由 Claude Code 亲自完成一个任务。目前只确认它显示 MicDive 已连接。</li></ul>
+<p class="en">MicDive uses the real mouse, so you cannot work on the computer at the same time. It can make mistakes: watch it when something matters.</p><p class="zh">MicDive 用的是真实鼠标，它工作时你不能同时用电脑。它也会出错，重要的事请看着它做。</p></div></div></section>
+</main>
+<footer><p class="en">MicDive is an independent project, not a product of OpenAI, Anthropic, DeepSeek, Alibaba or the MiniSkydive authors, and none of them endorses it. Skydive is a product of OpenAI, Claude is a product of Anthropic; the colours follow Claude’s palette.</p><p class="zh">MicDive 是独立项目，不是 OpenAI、Anthropic、DeepSeek、阿里巴巴或 MiniSkydive 作者的产品，也没有得到它们的认可。Skydive 是 OpenAI 的产品，Claude 是 Anthropic 的产品；配色参考了 Claude。</p>
+<p><a href="https://github.com/ben-mengz/micdive">github.com/ben-mengz/micdive</a> <span class="en">(opens with the release)</span><span class="zh">（发布时公开）</span></p></footer>
+<script>
+{
+const two=(e,z)=>`<span class="en">${e}</span><span class="zh">${z}</span>`
+const bar=(cls,name,part,val)=>`<div class="bar ${cls}"><span>${name}</span><i style="width:${part}%"></i><b>${val}</b></div>`
+bars.innerHTML=[
+ [two('Linux: 13 tasks, 3 times each','Linux：13 项任务，各 3 次'),56.4,'22/39',100,'39/39'],
+ [two('Windows: enter a number','Windows：填一个数字'),60,'6/10',100,'10/10'],
+ [two('Windows: press one button (shorter is better)','Windows：按一个按钮（越短越好）'),62.8,'2.7 s',100,'4.3 s'],
+].map(r=>`<div><h3>${r[0]}</h3>${bar('','MiniSkydive',r[1],r[2])}${bar('new',two('With the control list','加上控件清单'),r[3],r[4])}</div>`).join('')
+const a=(t,u)=>`<a href="https://${u}">${t}</a>`
+src.innerHTML=[
+ [a('MiniSkydive','github.com/MiG-NJU/MiniSkydive')+', Nie et al., '+a('arXiv:2612.35593','arxiv.org/abs/2612.35593'),two('Screenshots, mouse and keyboard, the agent, the voice session, the MCP server','截图、鼠标键盘、agent、语音会话、MCP 服务'),'Apache-2.0'],
+ [a('MacOS-MCP','github.com/CursorTouch/MacOS-MCP')+', '+a('Windows-MCP','github.com/CursorTouch/Windows-MCP'),two('Reading the controls of a program','读取程序里的控件'),'MIT'],
+ [a('Python-UIAutomation','github.com/yinkaisheng/Python-UIAutomation-for-Windows'),two('Used by Windows-MCP','Windows-MCP 用到的'),'Apache-2.0'],
+ [a('SenseVoice','github.com/FunAudioLLM/SenseVoice')+', FunASR / FunAudioLLM',two('Speech recognition model','语音识别模型'),a('FunASR model licence','github.com/modelscope/FunASR/blob/main/MODEL_LICENSE')],
+ [a('sherpa-onnx','github.com/k2-fsa/sherpa-onnx'),two('Runs the speech recognition','运行语音识别'),'Apache-2.0'],
+ [a('Silero VAD','github.com/snakers4/silero-vad'),two('Notices when someone speaks','判断有没有人在说话'),'MIT'],
+ [a('Electron','www.electronjs.org')+', '+a('Python','www.python.org'),two('Inside the desktop app','桌面 app 里面'),'MIT, PSF'],
+ [a('DeepSeek Harness','github.com/deepseek-ai/deepseek-harness'),two('Host of the plugin, not included','插件的宿主，不包含在内'),two('its own','见其项目')],
+].map(r=>`<tr>${r.map(c=>`<td>${c}</td>`).join('')}</tr>`).join('')
+let saved; try{saved=localStorage.getItem('lang')}catch{}
+const set=l=>{document.documentElement.lang=l}
+set(saved||'en')
+lang.onclick=()=>{const l=document.documentElement.lang==='zh'?'en':'zh';set(l);try{localStorage.setItem('lang',l)}catch{}}
+}
+</script>
+</body>
+</html>

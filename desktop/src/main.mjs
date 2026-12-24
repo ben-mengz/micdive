@@ -44,12 +44,7 @@ app.setName('MicDive')
 if (process.env.MICDIVE_DATA) app.setPath('userData', process.env.MICDIVE_DATA)
 if (process.platform === 'win32') app.setAppUserModelId('org.edmore.micdive')
 
-const word = (key, ...values) => translator(language())(key, ...values)
-
-function language() {
-  const chosen = settings.values.language
-  return chosen === 'auto' ? (app.getLocale().startsWith('zh') ? 'zh' : 'en') : chosen
-}
+const word = (key, ...values) => translator(settings.values.language)(key, ...values)
 
 // ---- the Python side ----
 
@@ -254,7 +249,7 @@ function state() {
   return {
     settings: { ...values, mcp: mcpSettings },
     models: values.models.map((model) => ({ ...model, url: baseUrl(model), hasKey: settings.key(model.id) !== '' })),
-    language: language(),
+    language: settings.values.language,
     platform: process.platform,
     version: app.getVersion(),
     presets: PRESETS,

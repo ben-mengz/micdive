@@ -18,6 +18,8 @@ same agent in `../src`. Status: first version, see [Tested](#tested).
 4. **Talk**: click the round button or press ⌘⇧Space (Windows: Ctrl+Shift+Space). The window steps aside and MicDive works
    in the program behind it. Or type a task.
 
+The window is in English; Chinese is under General, Language.
+
 Say "stop", or press Esc, to interrupt; Esc twice ends it. The first time, the speech recognition is downloaded (about
 230 MB). Closing the window leaves MicDive in the menu bar or the notification area; Quit ends it.
 
@@ -95,3 +97,6 @@ Chromium: set the quantity, choose Express shipping, save.
 - MCP: a test program took a screenshot, changed a field, was cancelled, handed over a task, and was refused without
   permission. **Connect** wrote the entry with the real `claude mcp add`, and Claude Code reported the server as connected.
 
+macOS on Apple silicon, 24 December 2026, installer built on the Mac: the build, the signature, the bundled Python and its
+packages, the list of microphones, the start of the app and the list of MCP tools are right, and the bridge starts the app
+when it is closed. Not tried there yet: speaking, operating the Mac, the test of an API. Windows is not tried yet.

@@ -114,8 +114,7 @@ export const WORDS = {
   'programs.newToken': ['New access key', '更换访问密钥'],
   'programs.newTokenHint': ['Programs connected over HTTP then need the new configuration. The others go on working.', '用 HTTP 方式连接的程序需要重新复制配置，其他的不受影响。'],
 
-  'general.language': ['Language', '界面语言'],
-  'general.system': ['As the system', '跟随系统'],
+  'general.language': ['Language (语言)', '界面语言 (Language)'],
   'general.hotkey': ['Shortcut to talk', '说话快捷键'],
   'general.hotkeyHint': ['Click the field and press the keys. It also stops a program that is operating the computer. Backspace switches it off.', '点输入框后按下新的组合键。它也能停下正在操作电脑的程序。按退格键关闭快捷键。'],
   'general.hotkeyOff': ['Off', '关闭'],

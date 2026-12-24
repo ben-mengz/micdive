@@ -31,6 +31,17 @@ test('refuses unknown names, wrong types and wrong choices', () => {
   assert.throws(() => merge(DEFAULTS, { mcp: { approval: 'maybe' } }))
 })
 
+test('the window is English unless Chinese is chosen, also after the first build, which followed the system', () => {
+  const file = join(mkdtempSync(join(tmpdir(), 'micdive-')), 'settings.json')
+  const first = new Settings(file, vault)
+  assert.equal(first.values.language, 'en')
+  first.setKey(first.addModel({ label: 'A' }), 'secret')
+  writeFileSync(file, JSON.stringify({ ...JSON.parse(readFileSync(file, 'utf8')), language: 'auto' }))
+  const next = new Settings(file, vault)
+  assert.equal(next.values.language, 'en')
+  assert.equal(next.key(next.model.id), 'secret')
+})
+
 test('a broken file is set aside and the app starts', () => {
   const file = place()
   writeFileSync(file, '{ broken')

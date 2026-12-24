@@ -4,7 +4,7 @@ import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from '
 import { dirname } from 'node:path'
 
 export const DEFAULTS = {
-  language: 'auto', // auto | zh | en
+  language: 'en', // en | zh
   hotkey: 'CommandOrControl+Shift+Space',
   openAtLogin: false,
   models: [], // see MODEL
@@ -18,7 +18,7 @@ export const DEFAULTS = {
 export const MODEL = { id: '', label: '', preset: 'custom', baseUrl: '', name: '', coordSpace: 'pixel', thinking: 'none', test: '' }
 
 const CHOICES = {
-  language: ['auto', 'zh', 'en'],
+  language: ['en', 'zh'],
   coordSpace: ['pixel', 'normalized'],
   'mcp.coordSpace': ['pixel', 'normalized'],
   'mcp.approval': ['ask', 'never'],
@@ -60,6 +60,7 @@ export class Settings {
     if (existsSync(file)) {
       try {
         const { keys, models, ...saved } = JSON.parse(readFileSync(file, 'utf8'))
+        if (saved.language === 'auto') delete saved.language // written by the first build of 0.1.0
         this.values = { ...merge(DEFAULTS, saved), models: models.map((model) => merge(MODEL, model)) }
         for (const [id, key] of Object.entries(keys)) this.#keys[id] = vault.decrypt(key)
       } catch (error) {
