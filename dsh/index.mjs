@@ -1,0 +1,120 @@
+/**
+ * DeepSeek Harness plugin: starts the MCP server of this package and asks the user before the
+ * agent first looks at or operates the desktop in a session.
+ */
+import { existsSync } from 'node:fs'
+import { homedir } from 'node:os'
+import { delimiter, join } from 'node:path'
+import { fileURLToPath } from 'node:url'
+import * as McpClient from '@deepseek-ai/dsh-mcp-client'
+import z from '@deepseek-ai/schemastery'
+
+export const name = 'click-by-number'
+export const inject = ['tools']
+
+const SERVER = 'desktop'
+const TOOL_PREFIX = `mcp__${SERVER}__`
+const STARTUP_LIMIT_MS = 90000
+const ROOT = fileURLToPath(new URL('..', import.meta.url))
+
+export const Config = z.object({
+  approval: z.union(['session', 'never']).default('session')
+    .description('session: ask once per session before the desktop is read or operated. never: do not ask.'),
+  coordSpace: z.union(['pixel', 'normalized']).default('pixel')
+    .description('How the model gives positions: pixels of the screenshot, or 0 to 1000.'),
+  controlTable: z.boolean().default(true).description('List the controls of the window in front.'),
+  python: z.string().description('Python (3.11 or later) that uv uses: a version or a path. Default: 3.12, on Linux the system\'s python3.'),
+  uv: z.string().description('Path of uv, if it is not found by itself.'),
+  toolCallTimeoutMs: z.number().min(1000).default(120000).description('Time limit of one tool call in milliseconds.'),
+})
+
+/** Apps started from the Dock or the Start menu do not see the PATH of the shell, so look where uv installs itself. */
+export function findUv(env = process.env, platform = process.platform, exists = existsSync) {
+  const exe = platform === 'win32' ? 'uv.exe' : 'uv'
+  const home = homedir()
+  const dirs = [
+    ...(env.PATH ?? env.Path ?? '').split(delimiter),
+    join(home, '.local', 'bin'),
+    join(home, '.cargo', 'bin'),
+    ...(platform === 'win32'
+      ? [join(env.LOCALAPPDATA ?? join(home, 'AppData', 'Local'), 'Microsoft', 'WinGet', 'Links')]
+      : ['/opt/homebrew/bin', '/usr/local/bin']),
+  ]
+  return dirs.filter(Boolean).map((dir) => join(dir, exe)).find((file) => exists(file))
+}
+
+export function serverCommand(config, platform = process.platform) {
+  const uv = config.uv || findUv()
+  if (!uv) {
+    throw new Error('Click by number needs uv to prepare its Python. Install it from https://docs.astral.sh/uv/ and restart dsh.')
+  }
+  // On Linux the control list needs the system's python3-gi, which only the system's Python can load.
+  const python = config.python || (platform === 'linux' && existsSync('/usr/bin/python3') ? '/usr/bin/python3' : '3.12')
+  return {
+    command: uv,
+    args: ['run', '--no-project', '--python', python, '--with-requirements', join(ROOT, 'dsh', 'requirements.txt'),
+      'python', '-m', 'skydive_agent.mcp_server'],
+  }
+}
+
+/** Full access already means "do not ask" for every other tool of dsh. */
+function hasFullAccess(ctx, session) {
+  return ctx.get('sandboxPolicy')?.resolve({ session }).mode === 'danger-full-access'
+}
+
+export async function apply(ctx, config) {
+  const { command, args } = serverCommand(config)
+
+  if (config.approval === 'session') {
+    const allowed = new WeakSet()
+    ctx.on('tools/pre-execute', async (exec, next) => {
+      const session = exec.agent?.session
+      if (!exec.name.startsWith(TOOL_PREFIX) || (session && allowed.has(session))) return next()
+      if (session && hasFullAccess(ctx, session)) return next()
+      const approval = ctx.get('approval')
+      const outcome = session && approval
+        ? await approval.request({
+          agent: exec.agent,
+          toolName: exec.name,
+          callId: exec.callId,
+          signal: exec.signal,
+          reason: 'See the screen and use the mouse and keyboard, for the rest of this session',
+          displayReason: {
+            en: 'See the screen and use the mouse and keyboard, for the rest of this session',
+            zh: '查看屏幕并使用鼠标和键盘，本次会话内有效',
+          },
+        })
+        : 'unavailable'
+      if (outcome === 'allowed-once') {
+        allowed.add(session)
+        return next()
+      }
+      if (outcome === 'cancelled') return { kind: 'cancel' }
+      return {
+        kind: 'deny',
+        reason: outcome === 'rejected'
+          ? 'The user did not allow computer use in this session. Do not try again unless the user asks for it.'
+          : 'Nobody can approve computer use here. The user can set `approval: never` for this plugin or give the session full access.',
+      }
+    })
+  }
+
+  // Awaited, so that the tools exist before the first turn. The very first start also downloads the Python packages;
+  // past the limit dsh starts without the tools and the MCP client keeps trying.
+  const server = ctx.plugin(McpClient, McpClient.Config({
+    transport: 'stdio',
+    serverName: SERVER,
+    command,
+    args,
+    env: {
+      PYTHONPATH: join(ROOT, 'src'),
+      PYTHONDONTWRITEBYTECODE: '1',
+      SKYDIVE_MCP_DESKTOP_ONLY: '1',
+      SKYDIVE_MCP_COORD_SPACE: config.coordSpace,
+      SKYDIVE_CONTROL_TABLE: config.controlTable ? '1' : '0',
+    },
+    toolCallTimeoutMs: config.toolCallTimeoutMs,
+    startupTimeoutMs: STARTUP_LIMIT_MS,
+  }))
+  await server.await()
+}

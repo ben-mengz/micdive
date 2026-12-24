@@ -1,0 +1,137 @@
+# Click by number: computer use for DeepSeek Harness
+
+Lets the agent operate the programs on your desktop. The model does not have to guess where to click: with each
+screenshot it gets a numbered list of the buttons and fields of the window in front, read from the program itself.
+
+```
+#13 field "Quantity" = "2"
+#14 field "Unit price" = "19.90"
+#16 combobox "Shipping" = "Standard"
+#19 button "Save order"
+```
+
+The model answers `set #13 "37"` and `click #19`. The plugin finds the control where it is now, clicks it with the real
+mouse, replaces the old text and **reads the field back**, so a number that did not arrive is reported as an error.
+
+- Works in web pages, office programs, editors, device software: whatever publishes its controls for screen readers.
+- What is not in the list, such as spreadsheet cells or drawings, is operated from the screenshot.
+- macOS, Windows, Linux. Any model that dsh can use; the list alone also serves models that cannot read images.
+
+[中文说明](README.zh-CN.md)
+
+## Install
+
+1. Install [uv](https://docs.astral.sh/uv/). It prepares the Python packages at the first start, which needs the internet
+   once.
+2. Add the plugin to a profile and restart dsh (0.3.0-rc.4 or later):
+
+   ```sh
+   dsh plugin --profile web add github:ben-mengz/dsh-click-by-number
+   ```
+
+3. macOS: allow **Accessibility** and **Screen Recording** in System Settings for the program that runs dsh (the terminal
+   or the DSH app). Linux: an X11 session; the control list needs `python3-gi` and `gir1.2-atspi-2.0`.
+
+Then ask, for example: "In the order form set the quantity to 37, choose Express shipping and save."
+
+## What it may do
+
+- Before the agent first looks at or operates the desktop in a session, dsh asks you. A yes holds for that session and
+  covers **all** programs, not a single one. Sessions with full access are not asked.
+- Stopping the agent stops a running series of commands before its next command.
+- Values of password fields are not listed. They are still in the screenshot if the program shows them.
+- Screenshots and control lists go to the model you have chosen in dsh.
+
+## Compared with the computer use built into dsh
+
+The built-in one (macOS and Windows, on by default) also reads the controls of a program, and it can work in the
+background. This plugin differs:
+
+- It runs on **Linux** too.
+- It has four plain tools with one-line commands; the model writes no program code.
+- `set` reads the field back and reports a value that did not arrive.
+- It always moves the real mouse pointer in the window in front. You see every step, but cannot use the computer meanwhile.
+
+Both can be installed. To make the agent use this plugin only, switch off **Computer use** under **Plugins → Built-in
+plugin settings**.
+
+## Tools
+
+| Tool | What it does |
+| --- | --- |
+| `computer_screenshot` | screenshot and control list |
+| `computer_controls` | control list only |
+| `computer_action` | one or more commands: `click #N`, `set #N "text"`, `click X Y`, `type`, `hotkey`, `scroll`, `drag` ... |
+| `computer_open` | opens a program or an address |
+
+## Settings
+
+In `$DSH_HOME/profiles/<profile>/cordis.patch.yml`:
+
+```yaml
+- id: click-by-number
+  config:
+    coordSpace: normalized
+```
+
+| Field | Default | Meaning |
+| --- | --- | --- |
+| `approval` | `session` | `session`: ask once per session. `never`: do not ask |
+| `coordSpace` | `pixel` | `normalized` for models that give positions from 0 to 1000 |
+| `controlTable` | `true` | `false`: screenshots only |
+| `python` | `3.12`, on Linux `/usr/bin/python3` | Python 3.11 or later for uv: a version or a path |
+| `uv` | found by itself | path of uv |
+| `toolCallTimeoutMs` | `120000` | time limit of one tool call |
+
+## Tests
+
+24 December 2026, dsh 0.3.0-rc.4 (headless), one model without special computer-use training, positions from 0 to 1000.
+Each run started from a fresh program and was judged by what was really saved, not by the model's answer. "Screenshots
+only" is this plugin with `controlTable: false`. Seconds are medians and include the start of dsh.
+
+Ordinary programs, Linux with a virtual display, three runs each:
+
+| Task | With control list | Screenshots only |
+| --- | --- | --- |
+| Web form: two numbers, a drop-down list, save | 3/3, **18 s** | 3/3, 36 s |
+| Web form: name, checkbox, save | 3/3, **10 s** | 3/3, 29 s |
+| Mousepad: search and replace, save | 3/3, 68 s | 3/3, **50 s** |
+| LibreOffice Calc: change one cell, save | 3/3, 31 s | 2/3, **24 s**; once not saved, but reported as saved |
+
+Control panel of a simulated device in a browser, six tasks (enter a number, press a button), three runs each:
+
+| | With control list | Screenshots only |
+| --- | --- | --- |
+| Windows 11, real mouse: tasks done | 18/18 | 18/18 |
+| Windows: enter a number, median and slowest | **15 s**, 17 s | 19 s, 54 s |
+| Linux: tasks done | 18/18 | 18/18 |
+| Linux: enter a number, median and slowest | **12 s**, 16 s | 29 s, 74 s |
+
+The gain is in forms and number fields. Single buttons, menus and spreadsheet cells are not faster, sometimes slower. The
+numbers of runs are small. The device tests ran before the last fix (no click while a drop-down list may still be open).
+
+In the web interface of dsh, the question before the first use and the Stop button were tried on Linux.
+
+## Known limits
+
+- Never run on macOS as this plugin; the reading code was tried there in another program. The DSH desktop app and
+  DeepSeek's own models are untried.
+- Some programs publish few controls or none. Then only the screenshot is used.
+- Linux: `set #N` on a combined text and list field opens the list instead of typing. The model then has to click and type.
+- Controls with similar names can be mixed up. Each result names the control that was used.
+
+```sh
+PYTHONPATH=src python -m pytest tests
+node --test dsh/test.mjs    # needs @deepseek-ai/dsh-mcp-client and @deepseek-ai/schemastery
+```
+
+## Licence and credits
+
+Apache-2.0 ([LICENSE](LICENSE)). The mouse, keyboard and screenshot code and the MCP server come from
+[MiniSkydive](https://github.com/MiG-NJU/MiniSkydive) (Nie et al., [arXiv:2612.35593](https://arxiv.org/pdf/2612.35593),
+Apache-2.0, commit 5af5911). Changed here: `mcp_server.py`, `actions/`, `types.py`. New: `controls/` and `dsh/`; voice,
+memory and apps are left out. The reading libraries are from [MacOS-MCP](https://github.com/CursorTouch/MacOS-MCP) and
+[Windows-MCP](https://github.com/CursorTouch/Windows-MCP) (MIT), see
+[THIRD_PARTY.md](src/skydive_agent/_vendor/THIRD_PARTY.md).
+
+Not an official MiniSkydive or DeepSeek product.
