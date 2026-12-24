@@ -47,8 +47,10 @@ Electron, https://www.electronjs.org, MIT, with Chromium and Node.js; their lice
 Python, https://www.python.org, PSF License, in the build of https://github.com/astral-sh/python-build-standalone.
 The Python packages of dsh/requirements-voice.txt. Wheel-supplied licence/notice files are retained in
   their dist-info directories or package directories (for example, onnxruntime/LICENSE and ThirdPartyNotices.txt).
-  Supplemental verified upstream licence texts for sherpa-onnx/core and PyObjC (macOS only) are in third-party-licenses.
-  The source paths and versions are listed in desktop/third-party-licenses/README.md.
+  Supplemental verified upstream licence texts for sherpa-onnx/core, its bundled ONNX Runtime 1.28.2 native library,
+  and PyObjC (macOS only) are in third-party-licenses. ONNX Runtime is Copyright (c) Microsoft Corporation, MIT;
+  its bundled native 1.28.2 library is separate from the Python onnxruntime package. The corresponding 1.28.2
+  LICENSE and ThirdPartyNotices are included. The source paths and versions are listed in desktop/third-party-licenses/README.md.
 Silero VAD (see above) comes with the installer, together with its MIT licence; SenseVoiceSmall is downloaded at the first use.
   The SenseVoiceSmall model licence/clarification is included in third-party-licenses.
 ui/speech-check.wav is synthetic speech: Piper, https://github.com/OHF-Voice/piper1-gpl, voice en_US-ljspeech-medium,
