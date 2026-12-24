@@ -2,11 +2,12 @@
   "name": "dsh-click-by-number",
   "version": "0.1.0",
   "private": true,
-  "description": "Computer use for DeepSeek Harness: lists the buttons and fields of the window in front with numbers, so the model clicks #12 instead of guessing pixels, and reads every changed field back. macOS, Windows, Linux.",
+  "description": "Skydive-style computer use for DeepSeek Harness, built on MiniSkydive: lists the buttons and fields of the window in front with numbers, so the model clicks #12 instead of guessing pixels, and reads every changed field back. macOS, Windows, Linux.",
   "keywords": [
     "dsh-plugin",
     "deepseek-harness",
     "computer-use",
+    "skydive",
     "gui-agent",
     "desktop-automation",
     "accessibility",
@@ -52,8 +53,8 @@
     "catalog": {
       "category": "tool",
       "summary": {
-        "en": "Operates any desktop program by numbered controls instead of guessed pixels, and reads every changed field back.",
-        "zh": "让模型操作任意桌面软件：按编号点控件，不用猜像素；改完的数值会读回核对。"
+        "en": "Skydive-style computer use, built on MiniSkydive: operates desktop programs by numbered controls instead of guessed pixels, and reads every changed field back.",
+        "zh": "Skydive 式桌面操作，基于 MiniSkydive：按编号点控件，不用猜像素；改完的数值会读回核对。"
       },
       "capabilities": [
         "tools",

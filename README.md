@@ -1,7 +1,12 @@
-# Click by number: computer use for DeepSeek Harness
+# Click by number: Skydive-style computer use for DeepSeek Harness
 
-Lets the agent operate the programs on your desktop. The model does not have to guess where to click: with each
-screenshot it gets a numbered list of the buttons and fields of the window in front, read from the program itself.
+Tell the agent what you want done on your computer. It looks at the screen, moves the mouse, types and checks the result,
+in the programs you already have. In the spirit of OpenAI's Skydive, but open source, inside DeepSeek Harness, with the
+model of your choice, and on Linux as well as Windows and macOS.
+
+It is built on [MiniSkydive](https://github.com/MiG-NJU/MiniSkydive), the open re-creation of Skydive, and adds one thing:
+the model does not have to guess where to click. With each screenshot it gets a numbered list of the buttons and fields of
+the window in front, read from the program itself:
 
 ```
 #13 field "Quantity" = "2"
@@ -15,6 +20,8 @@ mouse, replaces the old text and **reads the field back**, so a number that did 
 
 - Works in web pages, office programs, editors, device software: whatever publishes its controls for screen readers.
 - What is not in the list, such as spreadsheet cells or drawings, is operated from the screenshot.
+- Not included: voice control and reacting while you speak. The agent works in turns, as dsh does; for those, use
+  MiniSkydive itself.
 - macOS, Windows, Linux. Any model that dsh can use; the list alone also serves models that cannot read images.
 
 [中文说明](README.zh-CN.md)
@@ -41,6 +48,33 @@ Then ask, for example: "In the order form set the quantity to 37, choose Express
 - Stopping the agent stops a running series of commands before its next command.
 - Values of password fields are not listed. They are still in the screenshot if the program shows them.
 - Screenshots and control lists go to the model you have chosen in dsh.
+
+## What is new compared with MiniSkydive
+
+| | MiniSkydive | This plugin |
+| --- | --- | --- |
+| How the model finds a button | guesses the position on the screenshot | gets a numbered list of the controls with names and values, plus the screenshot |
+| Changing a field | click and type; an old number can stay in front of the new one | `set #N "text"` replaces the content and reads it back; a wrong value is an error |
+| Control scrolled out of view | the model has to scroll | is scrolled into view before the click |
+| Open drop-down list | a click elsewhere only closes it, yet counts as done | the series stops until an entry is chosen |
+| Series of commands sent to the MCP server | goes on after a failed one | stops at the first failure or when you press Stop |
+| macOS: typing after Cmd+A | Cmd stays pressed | is released |
+| DeepSeek Harness | own app and MCP server | installs with one command, asks before first use |
+
+Left out: voice, reacting while you speak, memory of past screens, the Android phone, and MiniSkydive's separate check at
+the end of a task. In the plugin the model of dsh judges the result itself.
+
+Measured with MiniSkydive's own agent (not through this plugin), without and with the control list, same model, on the
+control panel of a simulated device, 60 s limit:
+
+| | MiniSkydive | With control list |
+| --- | --- | --- |
+| Linux, virtual display: 13 tasks, 3 times each | 22/39, five reported as done but wrong | **39/39** |
+| Windows, real mouse: enter a number | 6/10, one reported as done but wrong | **10/10** |
+| Windows, real mouse: ten mixed tasks, 3 times each | 29/30 | 29/30, one reported as done but wrong |
+| Windows: press one button | **2.7 s** | 4.3 s |
+
+The gain is in number fields. Simple buttons take longer.
 
 ## Compared with the computer use built into dsh
 
@@ -134,4 +168,4 @@ memory and apps are left out. The reading libraries are from [MacOS-MCP](https:/
 [Windows-MCP](https://github.com/CursorTouch/Windows-MCP) (MIT), see
 [THIRD_PARTY.md](src/skydive_agent/_vendor/THIRD_PARTY.md).
 
-Not an official MiniSkydive or DeepSeek product.
+Not a product of OpenAI, DeepSeek or the MiniSkydive authors. Skydive is a product of OpenAI.
