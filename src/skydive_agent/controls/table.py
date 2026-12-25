@@ -172,6 +172,16 @@ def build_table(raw: RawWindow, book: RefBook, *, screen: Rect | None = None, el
     )
 
 
+def entry_named(wanted: str, entries: list[str]) -> int | None:
+    """Which entry of a list is meant: the same words, else the only one that contains them."""
+    want = clean(wanted, 200).rstrip(".… ").lower()
+    names = [clean(entry, 200).rstrip(".… ").lower() for entry in entries]
+    if want in names:
+        return names.index(want)
+    near = [i for i, name in enumerate(names) if want and want in name]
+    return near[0] if len(near) == 1 else None
+
+
 def _reading(c: Control) -> str:
     if c.secure:
         return " (password)"

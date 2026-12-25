@@ -9,12 +9,18 @@ Part of this repository
 MiniSkydive, https://github.com/MiG-NJU/MiniSkydive, commit 5af5911, Apache License 2.0
   Nie et al., arXiv:2612.35593. Screenshots, mouse and keyboard, the agent, the voice session and the MCP server in
   src/skydive_agent come from it. Changed here: mcp_server.py, actions/, agent/, api/, audio/__init__.py, config.py,
-  context/, types.py. New here: audio/engines.py, controls/, overlay/, voice.py and the folders dsh/ and desktop/.
+  context/, types.py. New here: audio/engines.py, background/, controls/, overlay/, voice.py and the folders dsh/ and desktop/.
 MacOS-MCP, https://github.com/CursorTouch/MacOS-MCP, commit d3e4df7, MIT
   Reads the controls on macOS (src/skydive_agent/_vendor/macos_ax, unchanged).
 Windows-MCP, https://github.com/CursorTouch/Windows-MCP, commit 6c228e1, MIT
   Reads the controls on Windows (src/skydive_agent/_vendor/windows_uia, unchanged). Itself based on
   Python-UIAutomation-for-Windows, https://github.com/yinkaisheng/Python-UIAutomation-for-Windows, Apache License 2.0
+OpenSkydive, https://github.com/Mars-CRM-Agent/OpenSkydive, commit 0ea485f, MIT, Copyright (c) 2026 OpenSkydive contributors
+  How to click, type and take pictures in a window behind others (src/skydive_agent/background). Written anew in Python
+  after its Swift and C# code. Its route through the runtime of the ChatGPT app is not used.
+Cua Driver, https://github.com/trycua/cua, libs/cua-driver, MIT, Copyright (c) 2026 Cua AI, Inc.
+  The technique for Chromium and Electron windows on macOS, which OpenSkydive took from it.
+  Licence texts of both: src/skydive_agent/background/THIRD_PARTY.md
 
 Downloaded at the first start, not part of this repository
 ----------------------------------------------------------

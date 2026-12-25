@@ -10,6 +10,7 @@ On this computer every screenshot comes with the control table of the window in 
 
   SKYDIVE_CONTROL_TABLE=0         screenshots only
   SKYDIVE_MCP_COORD_SPACE         `pixel` (default) or `normalized`, for models that answer in 0..1000
+  SKYDIVE_BACKGROUND=0            macOS and Windows: use the mouse and the whole screen instead of one window
   SKYDIVE_MCP_DESKTOP_ONLY=1      this desktop only: no phone, no file saving, no `computer_delegate`
 """
 from __future__ import annotations
@@ -27,6 +28,7 @@ from typing import Any
 
 import httpx
 
+from . import background
 from .actions.executor import (
     DryRunExecutor,
     MacOSExecutor,
@@ -58,6 +60,13 @@ not prove that the setting was applied if a separate reading still shows the old
 - Take numbers only from the latest result.
 - The window in front can be the chat you are talking in. Then bring the program you need to the front first, for example \
 with `computer_open`."""
+
+BACKGROUND_INSTRUCTIONS = """\
+You work in the background, in one window at a time. The user's pointer and front window stay as they are, and your window \
+may be covered. Every result names your window and the others that are open. Screenshots, lists and commands are about your \
+window only. At first it is the one in front, which can be the chat you are talking in: go to the window you need with \
+`computer_open`, by the name of the program or words of the title. That does not bring it to the front.
+A drop-down list or menu does not open: `click #N` tells its entries and `set #N "entry"` takes one."""
 
 KEY_VERBS = frozenset({"type", "press", "hotkey", "wait"})  # these work inside an open drop-down list
 
@@ -325,6 +334,11 @@ class SkydiveMCPServer:
 
     async def _control_note(self, target: str, *, changes_since: ControlTable | None = None) -> str:
         """The current list as text; needs the screenshot it goes with to be taken first."""
+        desk = background.current() if target == self._target and not self._dry_run else None
+        listed = await self._listed(target, changes_since)
+        return "\n".join(filter(None, (await asyncio.to_thread(desk.note), listed))) if desk is not None else listed
+
+    async def _listed(self, target: str, changes_since: ControlTable | None) -> str:
         controls = self._controls_for(target)
         if controls is None:
             return ""
@@ -455,7 +469,7 @@ class SkydiveMCPServer:
                     if res.ok:
                         if cmd.verb in ("press", "hotkey"):
                             list_open = False
-                        elif " combobox " in res.note:
+                        elif " combobox " in res.note and "offers: " not in res.note and ": chose " not in res.note:
                             list_open = True
                     else:
                         all_ok = False
@@ -528,6 +542,8 @@ class SkydiveMCPServer:
         if method == "initialize":
             proto = str(params.get("protocolVersion") or DEFAULT_PROTOCOL_VERSION)
             listed = CONTROL_INSTRUCTIONS + "\n" if self._controls is not None else ""
+            if background.current() is not None:
+                listed += BACKGROUND_INSTRUCTIONS + "\n"
             return {
                 "jsonrpc": "2.0",
                 "id": req_id,
@@ -579,6 +595,7 @@ async def _serve_stdio() -> None:
 
 
 async def _serve(out: Any) -> None:
+    background.enable()
     server = SkydiveMCPServer()
     one_call_at_a_time = asyncio.Lock()  # there is one mouse
     running: Any = None

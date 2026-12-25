@@ -14,6 +14,7 @@ from typing import Any, Awaitable, Callable, Protocol
 
 from PIL import Image
 
+from .. import background
 from ..types import ActionCommand, ActionResult, ScreenFrame
 from .esc_monitor import SYNTHETIC_EVENT_TAG
 from .macos_desktop import BLOCKED, DesktopBlocked, require_desktop
@@ -259,6 +260,9 @@ class MacOSExecutor:
                 return ActionResult(command=cmd, ok=True, elapsed_ms=(time.perf_counter() - t0) * 1000.0)
             # Check even for application launches; do not activate software over a locked screen.
             require_desktop()
+            if (desk := background.current()) is not None:
+                known = resolve_app_name(str(cmd.args.get("text", "")))
+                return await desk.execute(cmd, frame, self.coord_space, aliases=(known,) if known else ())
             if verb == "open_app":
                 await self._open_app(str(cmd.args.get("text", "")))
                 return ActionResult(command=cmd, ok=True, elapsed_ms=(time.perf_counter() - t0) * 1000.0)
@@ -697,6 +701,9 @@ def capture_macos_screen(*, max_edge: int = 896, jpeg_quality: int = 65, seq: in
     if sys.platform != "darwin":
         raise RuntimeError("capture_macos_screen is only available on macOS")
 
+    if (desk := background.current()) is not None:
+        require_desktop()
+        return desk.capture(max_edge=max_edge, jpeg_quality=jpeg_quality, seq=seq)
     context = require_desktop()
     frame = _capture_via_quartz(max_edge=max_edge, jpeg_quality=jpeg_quality, seq=seq, display_id=context[2])
     if frame is not None:

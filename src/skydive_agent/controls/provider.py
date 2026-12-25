@@ -7,6 +7,7 @@ import time
 from concurrent.futures import ThreadPoolExecutor
 from typing import Any, Callable, Protocol
 
+from .. import background
 from ..types import ScreenFrame
 from .table import Control, ControlTable, RawWindow, RefBook, Rect, build_table
 
@@ -38,6 +39,7 @@ class ControlProvider:
         self._book = RefBook()
         self.latest: ControlTable | None = None
         self.last_error = ""
+        self.desk = background.current()
 
     def begin_task(self) -> None:
         self._book = RefBook()
@@ -99,6 +101,27 @@ class ControlProvider:
         press = getattr(self._reader, "press", None)
         return bool(press and c.role == "menuitem" and await self._call(lambda r: press(c.handle), False))
 
+    # In the background (`skydive_agent.background`), without the pointer. Each returns None if the control has no such way.
+    async def entries(self, c: Control) -> list[str] | None:
+        """What a closed list or menu offers. It is closed again afterwards."""
+        return await self._quiet("entries", c)
+
+    async def choose(self, c: Control, entry: str) -> str | None:
+        """Takes an entry of a closed list or menu; the answer says what happened."""
+        return await self._quiet("choose", c, entry)
+
+    async def push(self, c: Control) -> bool | None:
+        return await self._quiet("push", c)
+
+    async def fill(self, c: Control, text: str) -> bool | None:
+        return await self._quiet("fill", c, text)
+
+    async def _quiet(self, what: str, c: Control, *args: Any) -> Any:
+        if self.desk is None:
+            return None
+        self.desk.acts()
+        return await self._call(lambda r: getattr(r, what)(c.handle, *args), timeout=6.0)
+
     async def aclose(self) -> None:
         if self._reader is not None:
             await self._call(lambda r: r.close())
@@ -118,4 +141,7 @@ def make_control_provider(target: str) -> ControlProvider | None:
         from .linux import LinuxReader as reader
     else:
         return None
+    desk = background.current()
+    if desk is not None:
+        return ControlProvider(reader, lambda: desk.current().bounds)  # the screenshot shows the window
     return ControlProvider(reader, bounds)

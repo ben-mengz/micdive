@@ -25,6 +25,8 @@ export const Config = z.object({
   coordSpace: z.union(['auto', 'pixel', 'normalized']).default('auto')
     .description('How the model gives positions: pixels of the screenshot, or 0 to 1000. auto: /talk goes by the name of the model, the tools use pixels.'),
   controlTable: z.boolean().default(true).description('List the controls of the window in front.'),
+  background: z.boolean().default(true)
+    .description('macOS and Windows: work in a window that may stay behind others, so that you can go on using the computer.'),
   python: z.string().description('Python (3.11 or later) that uv uses: a version or a path. Default: 3.12, on Linux the system\'s python3.'),
   uv: z.string().description('Path of uv, if it is not found by itself.'),
   toolCallTimeoutMs: z.number().min(1000).default(120000).description('Time limit of one tool call in milliseconds.'),
@@ -112,6 +114,7 @@ export async function apply(ctx, config) {
     PYTHONDONTWRITEBYTECODE: '1',
     SKYDIVE_MCP_COORD_SPACE: config.coordSpace === 'normalized' ? 'normalized' : 'pixel',
     SKYDIVE_CONTROL_TABLE: config.controlTable ? '1' : '0',
+    SKYDIVE_BACKGROUND: config.background ? '1' : '0',
   }
   addVoice(ctx, config, env)
   if (!config.tools) return

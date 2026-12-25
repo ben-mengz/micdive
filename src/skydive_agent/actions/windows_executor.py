@@ -26,6 +26,7 @@ from typing import Any
 
 from PIL import Image
 
+from .. import background
 from ..types import ActionCommand, ActionResult, ScreenFrame
 
 SYNTHETIC_WIN_TAG = 0x534B5944  # "SKYD"
@@ -719,6 +720,8 @@ def capture_windows_screen(*, max_edge: int = 1280, jpeg_quality: int = 65, seq:
     if sys.platform != "win32" and os.environ.get("MINISKYDIVE_ALLOW_MSS_SIM") != "1":
         raise RuntimeError("capture_windows_screen is only available on Windows")
     enable_windows_dpi_awareness()
+    if (desk := background.current()) is not None:
+        return desk.capture(max_edge=max_edge, jpeg_quality=jpeg_quality, seq=seq)
 
     rgb: Image.Image | None = None
     try:
@@ -1203,6 +1206,8 @@ class WindowsExecutor:
                 ms = max(0, min(2_000, int(cmd.args.get("ms", 200))))
                 await asyncio.sleep(ms / 1000.0)
                 return ActionResult(command=cmd, ok=True, elapsed_ms=(time.perf_counter() - t0) * 1000.0)
+            if (desk := background.current()) is not None:
+                return await desk.execute(cmd, frame, self.coord_space)
             if verb == "open_app":
                 await self._open_app(str(cmd.args.get("text", "")))
                 return ActionResult(command=cmd, ok=True, elapsed_ms=(time.perf_counter() - t0) * 1000.0)

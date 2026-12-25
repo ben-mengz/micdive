@@ -11,9 +11,10 @@ import time
 from pathlib import Path
 from typing import Any
 
+from .. import background
 from ..actions.macos_desktop import require_desktop
 from .ownership import own_process_ids
-from .table import RawControl, RawWindow, Rect, TextLabel
+from .table import RawControl, RawWindow, Rect, TextLabel, entry_named
 
 ROLES = {
     "AXButton": "button",
@@ -68,8 +69,14 @@ class MacReader:
         self._web_due: dict[int, float] = {}  # asked, page not seen yet: when to stop waiting for it
         self._first_read = True
         self._desktop_context = None
+        self._desk = background.current()
+        self._windows: dict[int, Any] = {}  # background: macOS lists only the windows of the desktop in view
 
     def _front_window(self) -> Any:
+        if self._desk is not None:
+            w = self._desk.current()
+            left, top, width, height = w.bounds
+            return self.ax.OnScreenWindow(w.id, w.pid, w.app, w.title, 0, 0, self.ax.Rect(left, top, left + width, top + height))
         for w in self.ax.GetOnScreenWindows():  # front to back
             if w.layer != 0 or w.pid in self._own or "skydive" in w.owner_name.lower():
                 continue
@@ -77,8 +84,13 @@ class MacReader:
                 return w
         return None
 
-    def _ax_window(self, app: Any, bounds: Rect) -> Any:
+    def _ax_window(self, app: Any, bounds: Rect, window_id: int) -> Any:
         """The accessibility element of the window at `bounds`: its dialog if one blocks it."""
+        if self._desk is not None:
+            for w in app.Windows:
+                self._windows[_window_id(w.Element)] = w
+            if (window := self._windows.get(window_id)) is not None:
+                return window.Sheet or window
         if (dialog := app.Dialog) is not None:
             return dialog.window
         best = None
@@ -146,7 +158,7 @@ class MacReader:
         app = ax.ApplicationControl(element=ax.ControlFromPID(front.pid))
         ax.SetMessagingTimeout(app.Element, 0.4)
         self._ask_for_web_controls(front.pid, app.Element)
-        window = self._ax_window(app, _rect(front.bounds) or EVERYWHERE)
+        window = self._ax_window(app, _rect(front.bounds) or EVERYWHERE, front.window_id)
         if window is None:
             return None
         t0 = time.monotonic()
@@ -288,11 +300,105 @@ class MacReader:
         require_desktop(self._desktop_context)
         return self.ax.PerformAction(handle, "AXPress")
 
+    # ------------------------------------- one control, in the background
+    def _open_menu(self, handle: Any) -> Any:
+        """Opens the list of a pop-up button and returns it."""
+        if not self.ax.PerformAction(handle, "AXPress"):
+            return None
+        for _ in range(60):
+            if (menu := self._menu(handle)) is not None and self.ax.GetChildren(menu):
+                return menu
+            time.sleep(0.025)
+        return None
+
+    def _menu(self, handle: Any) -> Any:
+        return next((c for c in self.ax.GetChildren(handle) if self.ax.GetAttribute(c, "AXRole") == "AXMenu"), None)
+
+    def _offered(self, menu: Any) -> list[tuple[str, Any]]:
+        found = []
+        for item in self.ax.GetChildren(menu):
+            title = str(self.ax.GetAttribute(item, "AXTitle") or "")
+            if title and self.ax.GetAttribute(item, "AXEnabled") is not False:
+                found.append((title, item))
+        return found
+
+    def _with_menu(self, handle: Any, use: Any) -> Any:
+        require_desktop(self._desktop_context)
+        role = self.ax.GetAttribute(handle, "AXRole")
+        if role == "AXMenuBarItem":  # its entries can be read and taken while it is closed
+            menu = self._menu(handle)
+            return use(self._offered(menu)) if menu is not None else None
+        if role not in ("AXPopUpButton", "AXMenuButton"):
+            return None
+        menu = self._open_menu(handle)
+        if menu is None:
+            return None
+        try:
+            return use(self._offered(menu))
+        finally:
+            if self._menu(handle) is not None:
+                self.ax.PerformAction(menu, "AXCancel")
+
+    def entries(self, handle: Any) -> list[str] | None:
+        return self._with_menu(handle, lambda offered: [title for title, _ in offered])
+
+    def choose(self, handle: Any, entry: str) -> str | None:
+        def take(offered: list[tuple[str, Any]]) -> str:
+            titles = [title for title, _ in offered]
+            which = entry_named(entry, titles)
+            if which is None:
+                return f'no single entry is called "{entry}"; it offers {" | ".join(titles[:60])}'
+            if not self.ax.PerformAction(offered[which][1], "AXPress"):
+                return f'the entry "{titles[which]}" could not be taken'
+            for _ in range(40):  # it closes by itself
+                if self.ax.GetAttribute(handle, "AXRole") != "AXPopUpButton" or self._menu(handle) is None:
+                    break
+                time.sleep(0.025)
+            return f'chose "{titles[which]}"'
+
+        return self._with_menu(handle, take)
+
+    def push(self, handle: Any) -> bool | None:
+        """Presses it, unless it belongs to a web page: a page may wait for the events of a pointer."""
+        require_desktop(self._desktop_context)
+        if self._desk.system.is_chromium(self._desktop_context[0]) or "AXPress" not in self.ax.GetActionNames(handle):
+            return None
+        return self.ax.PerformAction(handle, "AXPress")
+
+    def fill(self, handle: Any, text: str) -> bool | None:
+        """Replaces the text of a field, not in a web page: a page would not notice."""
+        require_desktop(self._desktop_context)
+        if self._desk.system.is_chromium(self._desktop_context[0]):
+            return None
+        from .._vendor.macos_ax.core import MakeCFRange
+
+        self.ax.SetAttribute(handle, "AXFocused", True)
+        old = _text(self.ax.GetAttribute(handle, "AXValue")) or ""
+        self.ax.SetAttribute(handle, "AXSelectedTextRange", MakeCFRange(0, len(old.encode("utf-16-le")) // 2))
+        self.ax.SetAttribute(handle, "AXSelectedText", text)
+        for _ in range(10):  # some fields say yes and ignore it
+            if _text(self.ax.GetAttribute(handle, "AXValue")) == text:
+                return True
+            time.sleep(0.025)
+        return False
+
     def close(self) -> None:
         for element, name in self._web_asked.values():
             if name:
                 self.ax.SetAttribute(element, name, False)
         self._web_asked.clear()
+
+
+def _window_id(element: Any) -> int:
+    """The number the window server gives a window. Accessibility has no public way to ask for it."""
+    import ctypes
+
+    import objc
+
+    ask = ctypes.CDLL("/System/Library/Frameworks/ApplicationServices.framework/ApplicationServices")._AXUIElementGetWindow
+    ask.argtypes = [ctypes.c_void_p, ctypes.c_void_p]
+    number = ctypes.c_uint32(0)
+    return number.value if ask(objc.pyobjc_id(element), ctypes.byref(number)) == 0 else 0
 
 
 def _is_chromium(pid: int) -> bool:

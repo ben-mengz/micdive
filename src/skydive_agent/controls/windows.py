@@ -11,8 +11,9 @@ import time
 from ctypes import wintypes
 from typing import Any
 
+from .. import background
 from .ownership import own_process_ids
-from .table import RawControl, RawWindow, Rect, TextLabel
+from .table import RawControl, RawWindow, Rect, TextLabel, entry_named, same_value
 
 MAX_ITEMS = 2500
 _SKIP_CLASSES = {"Progman", "WorkerW", "Shell_TrayWnd", "Shell_SecondaryTrayWnd"}
@@ -62,6 +63,7 @@ class WindowsReader:
             wanted = one if wanted is None else uia.CreateOrCondition(wanted, one)
         self.condition = uia.CreateAndCondition(wanted, uia.CreatePropertyCondition(P.IsControlElementProperty, True))
         self._own = own_process_ids()
+        self._desk = background.current()
 
     # --------------------------------------------------------------- window
     def _windows(self) -> list[tuple[int, int, str]]:
@@ -96,6 +98,9 @@ class WindowsReader:
 
     def _current(self) -> list[tuple[int, int, str]]:
         """The window in front, then the menus and lists its app has opened above it."""
+        if self._desk is not None:
+            window = self._desk.current()
+            return [(window.id, window.pid, window.title)]
         windows = self._windows()
         if not windows:
             return []
@@ -189,6 +194,72 @@ class WindowsReader:
     def scroll_into_view(self, handle: Any) -> bool:
         pattern = handle.GetPattern(self.uia.PatternId.ScrollItemPattern)
         return bool(pattern and pattern.ScrollIntoView(waitTime=0))
+
+    # ------------------------------------- one control, in the background
+    def _items(self, handle: Any) -> list[tuple[str, Any]]:
+        condition = self.uia.CreatePropertyCondition(self.uia.PropertyId.ControlTypeProperty, self.uia.ControlType.ListItemControl)
+        found = handle.Element.FindAll(self.uia.TreeScope.TreeScope_Descendants, condition)
+        items = [self.uia.Control.CreateControlFromElement(found.GetElement(i)) for i in range(found.Length if found else 0)]
+        return [(item.Name, item) for item in items if item is not None and item.Name]
+
+    def _with_items(self, handle: Any, use: Any) -> Any:
+        if handle.ControlType != self.uia.ControlType.ComboBoxControl:
+            return None
+
+        def run() -> Any:
+            if items := self._items(handle):  # some list their entries while closed
+                return use(items)
+            expand = handle.GetPattern(self.uia.PatternId.ExpandCollapsePattern)
+            if expand is None:
+                return None
+            expand.Expand(waitTime=0.1)
+            try:
+                return use(items) if (items := self._items(handle)) else None
+            finally:
+                expand.Collapse(waitTime=0)
+
+        return self._desk.system.quietly(run)
+
+    def entries(self, handle: Any) -> list[str] | None:
+        return self._with_items(handle, lambda items: [name for name, _ in items])
+
+    def choose(self, handle: Any, entry: str) -> str | None:
+        def take(items: list[tuple[str, Any]]) -> str | None:
+            names = [name for name, _ in items]
+            which = entry_named(entry, names)
+            if which is None:
+                return f'no single entry is called "{entry}"; it offers {" | ".join(names[:60])}'
+            if not self._press(items[which][1]):
+                return None
+            for _ in range(10):
+                time.sleep(0.03)
+                if self.value(handle) == names[which]:
+                    return f'chose "{names[which]}"'
+            return f'the entry "{names[which]}" was not taken'
+
+        return self._with_items(handle, take)
+
+    def _press(self, handle: Any) -> bool:
+        P = self.uia.PatternId
+        for pattern_id, method in ((P.SelectionItemPattern, "Select"), (P.TogglePattern, "Toggle"), (P.InvokePattern, "Invoke")):
+            pattern = handle.GetPattern(pattern_id)
+            if pattern is not None:
+                return bool(getattr(pattern, method)(waitTime=0))
+        return False
+
+    def push(self, handle: Any) -> bool | None:
+        return self._desk.system.quietly(lambda: self._press(handle)) or None
+
+    def fill(self, handle: Any, text: str) -> bool | None:
+        pattern = handle.GetPattern(self.uia.PatternId.ValuePattern)
+        if pattern is None or pattern.IsReadOnly:
+            return None
+        self._desk.system.quietly(lambda: pattern.SetValue(text, waitTime=0))
+        for _ in range(10):
+            if same_value(text, self.value(handle) or ""):
+                return True
+            time.sleep(0.025)
+        return False
 
     def close(self) -> None:
         pass

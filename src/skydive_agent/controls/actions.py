@@ -36,6 +36,9 @@ async def execute_on_control(
         return result(cmd, False, f"there is no control #{ref} in the current list; use the latest list or X Y")
     if not control.enabled:
         return result(cmd, False, f"{control.label()} is disabled")
+    if provider.desk is not None and (quiet := await _without_pointer(cmd, control, provider)) is not None:
+        ok, note = quiet
+        return result(cmd, ok, None if ok else note, note if ok else "")
     if cmd.verb == "set" and control.role not in TEXT_ROLES:
         return result(cmd, False, f"{control.label()} is not a text field; use click")
     if cmd.verb == "set" and control.role == "combobox" and control.value is not None and not control.focused:
@@ -47,16 +50,18 @@ async def execute_on_control(
     if cmd.verb != "set":
         return await _point(cmd, cmd.verb, control, provider, execute, to_model)
 
-    clicked = await _point(cmd, "click", control, provider, execute, to_model)
+    text = str(cmd.args["text"])
+    filled = provider.desk is not None and await provider.fill(control, text)
+    clicked = ActionResult(cmd) if filled else await _point(cmd, "click", control, provider, execute, to_model)
     done = replace(clicked.command, verb="set", args={**clicked.command.args, "text": cmd.args["text"]})
     if not clicked.ok:
         return result(done, False, clicked.error)
-    text = str(cmd.args["text"])
-    steps = [ActionCommand("hotkey", {"keys": select_all_keys}, raw="+".join(select_all_keys))]
-    steps.append(
-        ActionCommand("type", {"text": text}, raw=cmd.raw) if text
-        else ActionCommand("press", {"keys": ["delete" if select_all_keys[0] == "ctrl" else "backspace"]}, raw="delete")
-    )
+    steps = [] if filled else [ActionCommand("hotkey", {"keys": select_all_keys}, raw="+".join(select_all_keys))]
+    if not filled:
+        steps.append(
+            ActionCommand("type", {"text": text}, raw=cmd.raw) if text
+            else ActionCommand("press", {"keys": ["delete" if select_all_keys[0] == "ctrl" else "backspace"]}, raw="delete")
+        )
     for step in steps:
         if is_cancelled():
             return result(done, False, "stopped")
@@ -79,6 +84,24 @@ async def execute_on_control(
     if same_value(text, read):
         return result(done, True, note=f"{control.label()} now {reads}")
     return result(done, False, f"{control.label()} {reads}, not \"{clean(text, 60)}\"")
+
+
+async def _without_pointer(cmd: ActionCommand, control: Any, provider: ControlProvider) -> tuple[bool, str] | None:
+    """In the background: lists and menus are never left open over the user's windows, and what can be pressed through the
+    accessibility interface needs no click. None when the control has to be clicked."""
+    if control.role in ("combobox", "menu"):
+        if cmd.verb == "set":
+            if (chosen := await provider.choose(control, str(cmd.args["text"]))) is not None:
+                return chosen.startswith("chose "), f"{control.label()}: {chosen}"
+        elif cmd.verb == "click" and (entries := await provider.entries(control)) is not None:
+            offered = " | ".join(clean(entry, 40) for entry in entries[:60])
+            return True, f'{control.label()} offers: {offered}. Take one with set #{control.ref} "entry"'
+        if control.role == "menu":
+            return False, f"{control.label()} cannot be opened in the background; use its keyboard shortcut"
+    plain = cmd.verb == "click" and str(cmd.args.get("button", "left")) == "left"
+    if plain and await provider.push(control):
+        return True, control.label()
+    return None
 
 
 async def _point(

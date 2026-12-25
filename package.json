@@ -34,6 +34,7 @@
     "src/skydive_agent/**/*.py",
     "NOTICE",
     "src/skydive_agent/_vendor/THIRD_PARTY.md",
+    "src/skydive_agent/background/THIRD_PARTY.md",
     "src/skydive_agent/_vendor/*/LICENSE*"
   ],
   "engines": {

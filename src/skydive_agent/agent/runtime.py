@@ -17,6 +17,7 @@ from PIL import Image, ImageDraw
 
 from ..actions.bash_tool import parse_bash_directive, run_safe_bash
 from ..actions.macos_desktop import BLOCKED, DesktopBlocked, require_desktop
+from .. import background
 from ..actions.executor import (
     ActionExecutor,
     DryRunExecutor,
@@ -390,7 +391,7 @@ class SkyDiveRuntime:
                 if self._latest_frame is None or self._latest_frame.desktop_context is None:
                     raise DesktopBlocked(BLOCKED + "no verified local screenshot. Observe the intended window first.")
                 require_desktop(self._latest_frame.desktop_context)
-            except DesktopBlocked as exc:
+            except (DesktopBlocked, background.Gone) as exc:
                 return ActionResult(command=cmd, ok=False, error=str(exc))
 
         if "ref" not in cmd.args:
@@ -1028,6 +1029,9 @@ class SkyDiveRuntime:
 
         # Read the controls while the screenshot is taken; both show the same moment.
         use_controls = self.controls is not None and not (instant_clear or proactive_watch or early_partial)
+        desk = background.current() if self._executor_is_local else None
+        if desk is not None and not (instant_clear or proactive_watch or early_partial or self.done_so_far):
+            await asyncio.to_thread(desk.begin)  # with something done already, it goes on where it was
         controls_read: asyncio.Task[ControlTable | None] | None = None
         if use_controls:
             self.controls.begin_task()
@@ -1126,13 +1130,15 @@ class SkyDiveRuntime:
                 attach_extra_frames: list[ScreenFrame] = []
                 had_live_motion = False
                 pin_turn = False
+                desk_note = await asyncio.to_thread(desk.note) if desk is not None else ""
 
                 def _res_note(fr: ScreenFrame | None) -> str:
                     if fr is None:
                         return ""
+                    where = f"{desk_note}\n" if desk_note else ""
                     if self.cfg.agent.coord_space == "pixel":
-                        return f"Screenshot resolution: {fr.width}x{fr.height} pixels (X in 0..{fr.width}, Y in 0..{fr.height}).\n"
-                    return "Coordinates: normalized 0..1000.\n"
+                        return f"{where}Screenshot resolution: {fr.width}x{fr.height} pixels (X in 0..{fr.width}, Y in 0..{fr.height}).\n"
+                    return f"{where}Coordinates: normalized 0..1000.\n"
 
                 if step == 1 and instant_clear:
                     fast_user_text = f"[MODE: FAST_ACTION]\nUser request ({source}): {goal}"

@@ -7,9 +7,12 @@ import threading
 import time
 from typing import Any
 
+from .. import background
+
 FRAME_S = 1 / 30
 CALM_FRAME_S = 1 / 15  # while nobody speaks and nothing happens
 ERROR_SHOWN_S = 8.0
+OUT_OF_SIGHT = (-10000.0, -10000.0)
 
 
 class VoiceOverlay:
@@ -43,6 +46,13 @@ class VoiceOverlay:
         if aside:
             self.aside = False
             raise TimeoutError("Overlay did not move out of the way. Action cancelled.")
+
+    def acts_at(self) -> tuple[float, float]:
+        """Where the light belongs: at the pointer, or in the background at the place it acts on, if that can be seen."""
+        desk = background.current()
+        if desk is None:
+            return self.screen.pointer()
+        return desk.light() or OUT_OF_SIGHT
 
     def show(self, worker: threading.Thread) -> None:
         ends: float | None = None
@@ -79,7 +89,7 @@ class VoiceOverlay:
                         grabbed = None
                 self.bar.draw(self.drop.frame(now), self.x, self.y, [] if aside else self.drop.solid())
                 self._is_aside = aside
-                picture = self.halo.frame(now, self.screen.pointer())
+                picture = self.halo.frame(now, self.acts_at())
                 if picture is None:
                     self.glow.hide()
                 else:

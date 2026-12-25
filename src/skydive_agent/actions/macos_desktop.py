@@ -8,6 +8,8 @@ from __future__ import annotations
 
 from typing import Any
 
+from .. import background
+
 BLOCKED = "macOS desktop blocked: "
 SECURE_APPS = frozenset({
     "com.apple.loginwindow", "com.apple.securityagent", "com.apple.authorizationhost",
@@ -60,6 +62,14 @@ def read_desktop_context() -> tuple[int, str, int, int]:
         front = NSWorkspace.sharedWorkspace().frontmostApplication()
         pid = int(front.processIdentifier()) if front is not None else 0
         bundle = str(front.bundleIdentifier() or "") if front is not None else ""
+        desk = background.current()
+        if desk is not None:
+            # In the background the window that counts is the one it works in. Still not while a login or
+            # password window is in front.
+            if bundle.lower() in SECURE_APPS:
+                return desktop_context(session, pid, bundle, 1, None)
+            pid, bundle, display, window = background.context_of(desk.current())
+            return desktop_context(session, pid, bundle, display, window)
         display = _active_macos_display_id()
         display_bounds = Quartz.CGDisplayBounds(display)
         # Ignore overlays, menu bar, etc. Window number distinguishes two
@@ -85,5 +95,7 @@ def read_desktop_context() -> tuple[int, str, int, int]:
 def require_desktop(expected: tuple[int, str, int, int] | None = None) -> tuple[int, str, int, int]:
     actual = read_desktop_context()
     if expected is not None and actual != expected:
+        if background.current() is not None:  # nothing to put right for the user
+            raise background.Gone("another window has opened since the last screenshot; look at it first")
         raise DesktopBlocked(BLOCKED + "foreground window or display changed since observation. Observe the intended window again before acting.")
     return actual
