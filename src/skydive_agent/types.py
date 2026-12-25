@@ -26,6 +26,7 @@ class ScreenFrame:
     ts: float = field(default_factory=time.time)
     mime_type: str = "image/jpeg"
     saved_path: str | None = None
+    desktop_context: tuple[int, str, int, int] | None = None  # local macOS frame provenance; not persisted
 
     @property
     def ts_str(self) -> str:

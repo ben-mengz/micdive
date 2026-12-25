@@ -25,6 +25,7 @@ from pathlib import Path
 from typing import Any
 
 from skydive_agent import voice
+from skydive_agent.actions.macos_desktop import BLOCKED, require_desktop
 
 SPEECH_MODEL_BYTES = 239_600_000  # model.int8.onnx and tokens.txt
 
@@ -173,6 +174,8 @@ async def run(report: Any, commands: "queue.Queue[str]", bar: Any = None) -> Non
                 reading_along.reset(mark)
 
     with tempfile.TemporaryDirectory(prefix="micdive-", ignore_cleanup_errors=True) as runs_dir:
+        if sys.platform == "darwin":
+            require_desktop()
         if not await voice.wait_for_permissions(report, commands):
             return
         install_speech_detector()
@@ -201,6 +204,8 @@ async def run(report: Any, commands: "queue.Queue[str]", bar: Any = None) -> Non
                     report("say", text=text)
             elif event.type == "action.emit" and event.data["verb"] not in ("noop", "say"):
                 report("action", text=event.data["raw"])
+            if event.type == "action.result" and (event.data.get("error") or "").startswith(BLOCKED):
+                fail(RuntimeError(event.data["error"]))
             if event.type == "action.result" and "Accessibility permission" in (event.data.get("error") or ""):
                 missing = voice.missing_permissions()
                 fail(PermissionError(voice.ask_for_permissions(missing) if missing else event.data["error"]))

@@ -728,6 +728,7 @@ class SkydiveAppSession:
                 height=f.height,
                 seq=seq,
                 ts=f.ts,
+                desktop_context=f.desktop_context,
                 mime_type=f.mime_type,
             )
         can_local = (
@@ -1514,6 +1515,7 @@ class SkydiveAppSession:
                     height=compact.height,
                     seq=self.runtime._frame_seq,
                     ts=compact.ts,
+                    desktop_context=compact.desktop_context,
                     mime_type=compact.mime_type,
                 )
                 try:

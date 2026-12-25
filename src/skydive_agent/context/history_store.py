@@ -360,6 +360,7 @@ class HistoryStore:
             height=frame.height,
             seq=frame.seq,
             ts=frame.ts,
+            desktop_context=frame.desktop_context,
             mime_type=frame.mime_type,
             saved_path=str(fpath),
         )

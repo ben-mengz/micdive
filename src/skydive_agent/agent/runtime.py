@@ -16,6 +16,7 @@ from typing import Any, Awaitable, Callable
 from PIL import Image, ImageDraw
 
 from ..actions.bash_tool import parse_bash_directive, run_safe_bash
+from ..actions.macos_desktop import BLOCKED, DesktopBlocked, require_desktop
 from ..actions.executor import (
     ActionExecutor,
     DryRunExecutor,
@@ -228,6 +229,7 @@ class SkyDiveRuntime:
                     height=h,
                     seq=frame.seq,
                     ts=frame.ts,
+                    desktop_context=frame.desktop_context,
                     mime_type="image/jpeg",
                 ), pt
         except Exception:
@@ -253,6 +255,7 @@ class SkyDiveRuntime:
                     height=im.height,
                     seq=frame.seq,
                     ts=frame.ts,
+                    desktop_context=frame.desktop_context,
                     mime_type="image/jpeg",
                 )
         except Exception:
@@ -351,6 +354,15 @@ class SkyDiveRuntime:
         return f"{note}\n{since_text}:\n{changes}" if note and changes else note
 
     async def _execute(self, cmd: ActionCommand) -> ActionResult:
+        # A reference may invoke native AX directly rather than the mouse executor.
+        if "ref" in cmd.args and isinstance(self.executor, MacOSExecutor):
+            try:
+                if self._latest_frame is None or self._latest_frame.desktop_context is None:
+                    raise DesktopBlocked(BLOCKED + "no verified local screenshot. Observe the intended window first.")
+                require_desktop(self._latest_frame.desktop_context)
+            except DesktopBlocked as exc:
+                return ActionResult(command=cmd, ok=False, error=str(exc))
+
         async def dispatch(action: ActionCommand) -> ActionResult:
             # Compare *resolved* points so switching from #N to pixels cannot undo a toggle.
             points = self._voice_clicks
@@ -522,6 +534,7 @@ class SkyDiveRuntime:
             height=frame.height,
             seq=self._frame_seq,
             ts=frame.ts,
+            desktop_context=frame.desktop_context,
             mime_type=frame.mime_type,
         )
         saved = self.history.save_frame(sequenced, label=label)
@@ -794,6 +807,7 @@ class SkyDiveRuntime:
             height=compact.height,
             seq=self._frame_seq,
             ts=compact.ts,
+            desktop_context=compact.desktop_context,
             mime_type=compact.mime_type,
         )
         saved = self.history.save_frame(sequenced, label=label)
@@ -854,6 +868,7 @@ class SkyDiveRuntime:
                     height=c.height,
                     seq=fr.seq,
                     ts=fr.ts,
+                    desktop_context=fr.desktop_context,
                     mime_type=c.mime_type,
                     saved_path=fr.saved_path,
                 )
@@ -1019,6 +1034,7 @@ class SkyDiveRuntime:
                 height=compact.height,
                 seq=self._frame_seq,
                 ts=compact.ts,
+                desktop_context=compact.desktop_context,
                 mime_type=compact.mime_type,
             )
             initial_frame = self.history.save_frame(compact, label="watch")
