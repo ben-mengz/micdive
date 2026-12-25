@@ -26,6 +26,7 @@ export const WORDS = {
   'log.say': ['MicDive', 'MicDive'],
   'log.action': ['Action', '操作'],
   'log.task': ['Task', '任务'],
+  'log.ask': ['Not done', '没有做'],
   'log.error': ['Problem', '问题'],
   'log.needs': ['Permission', '权限'],
   'outcome.completed': ['Done: {0}', '完成：{0}'],

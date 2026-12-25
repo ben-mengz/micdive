@@ -13,6 +13,7 @@ from skydive_agent.agent.runtime import SkyDiveRuntime
 from skydive_agent.api.skydive_session import _TAKES_BACK, SkydiveAppSession, _join_spoken
 from skydive_agent.audio.asr import MockASR
 from skydive_agent.config import AppConfig
+from skydive_agent.types import ActionCommand, ActionResult
 
 
 def make_session(tmp_path, act_while_speaking):
@@ -51,6 +52,23 @@ def test_without_the_setting_new_words_replace_the_task(tmp_path):
         return goals(session)
 
     assert asyncio.run(scenario()) == ["set the quantity to 37", "save the order"]
+
+
+def test_what_is_done_belongs_to_its_request_only(tmp_path):
+    async def scenario():
+        session = make_session(tmp_path, True)
+        runtime = session.runtime
+        await session._start_task("open the valve", source="voice")
+        runtime.done_so_far.append(["click #3", "ok"])
+        await session._start_task("turn on the beam", source="voice")
+        same_request = runtime._done_note()
+        await session._close_active_tasks("done", outcome="completed")
+        await session._start_task("close the valve", source="voice")
+        return same_request, runtime._done_note()
+
+    same_request, new_request = asyncio.run(scenario())
+    assert "click #3 -> ok" in same_request
+    assert new_request == ""
 
 
 def test_one_sentence_is_passed_on_unchanged():
@@ -136,29 +154,20 @@ def test_the_user_can_give_up_waiting(monkeypatch):
     assert not asyncio.run(voice.wait_for_permissions(lambda kind, text: None, commands))
 
 
-def test_voice_click_once_per_goal(tmp_path, monkeypatch):
-    from skydive_agent.types import ActionCommand, ActionResult
+def test_nothing_starts_before_the_sentence_ends(tmp_path, monkeypatch):
     monkeypatch.setattr(voice, "ensure_silero", lambda: "")
     cfg = voice.make_config(str(tmp_path))
-    assert not cfg.agent.early_action_on_partial
+    assert not cfg.agent.early_action_on_partial and cfg.agent.heard_not_typed
+
+
+def test_the_same_button_can_be_clicked_twice(tmp_path):
+    """"Two steps up" needs it."""
 
     async def scenario():
         runtime = make_session(tmp_path, True).runtime
-        del runtime.submit_text
-        runtime._run_goal = AsyncMock()
-        calls = []
-        async def fake_mouse(action, frame):
-            calls.append(action.args)
-            return ActionResult(command=action)
-        runtime.executor.execute = fake_mouse
-        for goal in ("turn on", "turn off"):
-            await runtime.submit_text(goal, source="voice")
-            for x, allowed in [(20, True), (21, False), (80, True)]:
-                result = await runtime._execute(ActionCommand("click", {"x": x, "y": 5}, "click"))
-                assert result.ok == allowed
-            await runtime.submit_text(goal + " please", source="voice", continuing_voice=True)
-            replay = await runtime._execute(ActionCommand("click", {"x": 20, "y": 5}, "click"))
-            assert not replay.ok
-        assert len(calls) == 4
+        runtime.executor.execute = AsyncMock(side_effect=lambda action, frame: ActionResult(command=action))
+        for _ in range(2):
+            assert (await runtime._execute(ActionCommand("click", {"x": 20, "y": 5}, "click 20 5"))).ok
+        assert runtime.executor.execute.await_count == 2
 
     asyncio.run(scenario())

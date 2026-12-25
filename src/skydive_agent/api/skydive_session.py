@@ -583,6 +583,7 @@ class SkydiveAppSession:
         self._asr_tasks: set[asyncio.Task[Any]] = set()
         self._asr_in_flight: int = 0
         self._utterance_gen: int = 0
+        self._done_before: int = 0  # actions that were done when the user began to speak
         self._speech_cancel_gen: int = 0
         self._early_dispatch_tasks: set[asyncio.Task[Any]] = set()
         self._partial_asr_task: asyncio.Task[Any] | None = None
@@ -1029,6 +1030,10 @@ class SkydiveAppSession:
             self._spoken = [*self._spoken[-3:], goal]
         else:
             self._spoken = [goal] if source == "voice" else []
+            # Only what this utterance itself has started already belongs to it
+            self.runtime.done_so_far = self.runtime.done_so_far[self._done_before:] if source == "voice" else []
+        self._done_before = len(self.runtime.done_so_far)
+        self.runtime.said = " \n".join(self._spoken)
         # If an early-action preparatory step from THIS utterance is nearly done, let it land cleanly
         # (up to 0.6s) so its newly opened app/frame is ready for the final utterance.
         if (
@@ -1082,7 +1087,6 @@ class SkydiveAppSession:
         await self.set_label("Working", detail="Action")
         await self.runtime.submit_text(
             _join_spoken(self._spoken) if self._spoken else goal, source=source, wait=False,
-            continuing_voice=len(self._spoken) > 1,
         )
 
     def _cancel_partial_asr(self) -> None:
@@ -1256,6 +1260,7 @@ class SkydiveAppSession:
                 for ev in self.runtime.vad.feed(pcm16k):
                     if ev.kind == "speech_start":
                         self._utterance_gen += 1
+                        self._done_before = len(self.runtime.done_so_far)
                         self._last_partial_text = ""
                         self._early_acted_count = 0
                         self._early_attempt_count = 0
