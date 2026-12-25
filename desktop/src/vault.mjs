@@ -32,7 +32,7 @@ function keychainKey(run) {
 
 const plain = (text) => `plain:${Buffer.from(text).toString('base64')}`
 
-/** @param safeStorage of Electron. On macOS only used for keys that MicDive 0.1.2 and before have stored. */
+/** @param safeStorage of Electron. On macOS only used for keys that MicDive 0.1.4 and before have stored. */
 export function openVault({ safeStorage, mac = process.platform === 'darwin', run = security }) {
   let cached
   const key = () => (cached ??= keychainKey(run))
