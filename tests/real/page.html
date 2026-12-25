@@ -1,0 +1,28 @@
+<!doctype html><meta charset="utf-8"><title>MicDive target</title>
+<style>body{font:16px sans-serif;margin:16px;width:640px}div{margin:10px 0}#light{width:80px;height:80px;background:#c00}
+#pad{width:300px;height:80px;background:#ddd}#long{width:300px;height:90px;overflow:auto;border:1px solid}</style>
+<div><button id="beam">Beam on</button> <button id="twice">Twice</button> <label><input type="checkbox" id="lock"> Lock</label></div>
+<div><label>Voltage <input id="voltage" value="5.00"></label> <label>Current <input id="current" type="number" value="1"></label></div>
+<div><label>Detector <select id="detector"><option>SE<option>BSE<option>STEM</select></label>
+<label>Focus <input id="focus" type="range" min="0" max="100" value="10" style="width:200px"></label></div>
+<div id="light"></div><div id="pad" role="img" aria-label="Pad"></div>
+<div id="long"><p>1<p>2<p>3<p>4<p>5<p>6<p>7<p>8<p>9</div>
+<script>
+const $ = (id) => document.getElementById(id), state = { trusted: true, entered: '', menu: 0, twice: 0, beam: 0, path: 0, focusEvents: 0 }
+// The middle of an element, as a part of the whole window with its frame
+const middle = (id) => { const r = $(id).getBoundingClientRect(), side = (outerWidth - innerWidth) / 2
+  return [(r.x + r.width / 2 + side) / outerWidth, (r.y + r.height / 2 + outerHeight - innerHeight - side) / outerHeight] }
+const send = () => fetch('/state', { method: 'POST', body: JSON.stringify({ ...state, voltage: $('voltage').value, current: $('current').value,
+  detector: $('detector').value, focus: +$('focus').value, lock: $('lock').checked, scroll: $('long').scrollTop, visible: document.visibilityState,
+  pad: middle('pad'), long: middle('long'), slider: middle('focus') }) })
+$('beam').onclick = (e) => { state.beam++; state.trusted &&= e.isTrusted; $('light').style.background = state.beam % 2 ? '#0a0' : '#c00' }
+$('twice').ondblclick = () => state.twice++
+$('voltage').onkeydown = (e) => { if (e.key === 'Enter') state.entered = $('voltage').value }
+$('pad').oncontextmenu = (e) => { e.preventDefault(); state.menu++ }
+let held = false
+$('pad').onpointerdown = () => { held = true; state.path = 0 }
+$('pad').onpointermove = (e) => { if (held) state.path += Math.abs(e.movementX) + Math.abs(e.movementY) }
+window.onpointerup = () => { held = false }
+$('detector').onchange = () => { state.changed = $('detector').value }
+setInterval(send, 100)
+</script>
