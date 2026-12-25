@@ -26,6 +26,7 @@ from typing import Any
 
 from skydive_agent import voice
 from skydive_agent.actions.macos_desktop import BLOCKED, require_desktop
+from skydive_agent.agent.consent import ASKED
 
 SPEECH_MODEL_BYTES = 239_600_000  # model.int8.onnx and tokens.txt
 
@@ -198,7 +199,8 @@ async def run(report: Any, commands: "queue.Queue[str]", bar: Any = None) -> Non
         async def on_event(event: Any) -> None:
             await move_overlay(event, bar)
             if event.type == "action.result" and event.data["verb"] in voice.HANDS:
-                report("act", text=event.data["verb"])
+                asks = (event.data.get("error") or "").startswith(ASKED)
+                report("ask" if asks else "act", text=event.data["error" if asks else "verb"])
             if event.type == "action.emit" and event.data["verb"] == "done":
                 if text := event.data["args"].get("text"):
                     report("say", text=text)

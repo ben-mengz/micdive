@@ -19,6 +19,7 @@ export function describe(event) {
     case 'say': return `Agent: ${event.text}`
     // superseded: the task goes on together with what was said next
     case 'task': return ['completed', 'superseded'].includes(event.outcome) ? undefined : `(${event.outcome}) ${event.text}`
+    case 'ask': return `Agent: ${event.text}`
     case 'error': return `Error: ${event.text}`
     default: return undefined
   }

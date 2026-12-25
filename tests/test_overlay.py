@@ -1,6 +1,9 @@
 """What voice control shows: sizes, buttons, and that it gets out of the way."""
 
 import asyncio
+import queue
+import threading
+import time
 
 import numpy as np
 import pytest
@@ -113,3 +116,38 @@ def test_overlay_timeout_blocks_action():
     with pytest.raises(TimeoutError):
         asyncio.run(overlay.step_aside(True))
     assert not overlay.aside
+
+
+def test_a_message_during_a_click_does_not_bring_it_back():
+    from skydive_agent.overlay import VoiceOverlay
+
+    class Screen:
+        def __init__(self):
+            self.solid = []
+
+        def draw(self, picture, x, y, solid):
+            self.solid.append(bool(solid))
+
+        def events(self, bar):
+            return []
+
+        def pointer(self):
+            return (0, 0)
+
+        def hide(self):
+            pass
+
+        close = hide
+
+    overlay = VoiceOverlay.__new__(VoiceOverlay)
+    overlay.updates, overlay.commands = queue.Queue(), queue.Queue()
+    overlay.level, overlay.x, overlay.y = 0.0, 0, 0
+    overlay.aside, overlay._is_aside = True, False
+    overlay.drop, overlay.halo = look.Drop(1), look.Halo(1)
+    overlay.screen = overlay.bar = overlay.glow = Screen()
+    for kind, text in (("state", "Listening"), ("task", "Save it."), ("state", "Listening again")):
+        overlay.updates.put((kind, text))
+    worker = threading.Thread(target=time.sleep, args=(0.4,))
+    worker.start()
+    overlay.show(worker)
+    assert overlay.screen.solid and not any(overlay.screen.solid)

@@ -85,9 +85,9 @@ claude mcp add --scope user micdive -- "/Applications/MicDive.app/Contents/Resou
 
 ## Known limits
 
-- It can mishear, and it can type and **send** a text without being asked to send it. This happened once on a Mac: a sentence
-  for one program was misheard, typed into another one and sent. Do not leave it listening while you do something else, and
-  watch it in programs that send, delete or pay.
+- It can mishear, and type into the wrong program. It sends, deletes and pays only if you ask for it. This check goes by the
+  words it heard and the names of the buttons, so it can miss a case. Do not leave it listening while you do something else,
+  and watch it in programs that send, delete or pay.
 - It uses the real mouse and keyboard, so you cannot work on the computer at the same time.
 
 ## Built on

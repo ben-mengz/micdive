@@ -26,6 +26,7 @@ BUTTON = 22
 RADIUS = 23
 ABOVE_PILL = 38  # from the middle of the drop
 BELOW_PILL = 24
+ASKED_S = 8.0
 ACTING_S = 1.6  # after an action it still looks busy for a moment
 MODES = {"error": "error", "needs": "needs", "ready": "listening", "act": "acting", "heard": "hearing"}
 
@@ -130,6 +131,7 @@ class Drop:
         self._before: tuple[list[str], float] = ([], 0.0)
         self._changed = -9.0
         self._acted = -9.0
+        self._asked = -99.0
         self._working = self._heard = False
         self._loud = 0.0
         self._bars = [0.0] * 5
@@ -165,10 +167,16 @@ class Drop:
             self._acted = now
             if text == "Working":  # what was said stays readable
                 return
+        if kind == "ask":  # stays until somebody speaks or it was there long enough to read
+            self._asked = now
+        elif kind == "state" and now - self._asked < ASKED_S:
+            return
+        else:
+            self._asked = -99.0
         self.mode = MODES.get(kind, self.mode)
         face = font_for(text, round(TEXT_SIZE * self.scale))
         width = TEXT_WIDTH * self.scale
-        lines = wrap(text, face, width) if kind in ("error", "needs") else [newest(text, face, width)]
+        lines = wrap(text, face, width) if kind in ("error", "needs", "ask") else [newest(text, face, width)]
         if not text or lines == self.lines:
             return
         # Speech grows word by word: that is no new text, so it does not fade.

@@ -39,6 +39,7 @@ from ..controls import ControlProvider, ControlTable, format_changes, format_tab
 from ..controls.actions import execute_on_control
 from ..llm.client import DualModeLLM, UnifiedDualModeLLM
 from ..types import ActionCommand, ActionResult, EngineEvent, ReflectionDecision, ScreenFrame, format_ts
+from .consent import objection
 from .prompts import build_system_prompt
 from .reflector import PostActionReflector
 
@@ -51,6 +52,17 @@ _FAST_OUTPUT = (
     "Emit exactly one GUI command, or stream the full sequence of screen overlay lines followed by done, "
     'or reply with `say "..."` + `done` (never output `noop` to a direct user request). No thinking or prose.'
 )
+
+
+_FAST_OUTPUT_HEARD = (
+    "The words above were heard by a microphone. If they are not an instruction to operate this computer (talk with somebody "
+    "else, thinking aloud, a video, a fragment without a clear meaning), output only `noop`. Otherwise emit exactly one GUI "
+    'command, or reply with `say "..."` + `done`. No thinking or prose.'
+)
+_HANDS = frozenset({
+    "click", "double_click", "right_click", "drag", "scroll", "type", "set", "press", "hotkey", "mouse_down", "mouse_up",
+    "stroke", "open_app", "open_url",
+})
 
 
 class SkyDiveRuntime:
@@ -113,7 +125,6 @@ class SkyDiveRuntime:
         self._prefill_task: asyncio.Task[None] | None = None
         self._server_len_checked: bool = False
         self._current_goal: str | None = None
-        self._voice_clicks: list[tuple[float, float]] | None = None
         self._state: str = "idle"
         self._cancel_event = asyncio.Event()
         self._resume_event = asyncio.Event()
@@ -132,6 +143,10 @@ class SkyDiveRuntime:
         self._live_stream_frames: list[ScreenFrame] = []
         self._live_stream_event = asyncio.Event()
         self._live_speech_event = asyncio.Event()
+        self.said = ""  # the words of the running request, if it was spoken
+        self._typed: list[str] = []
+        self.done_so_far: list[list[str]] = []  # command and outcome, also of the runs that newer words replaced
+        self._needs_word = False
 
     @property
     def session_id(self) -> str:
@@ -353,6 +368,21 @@ class SkyDiveRuntime:
         changes = format_changes(since, table)
         return f"{note}\n{since_text}:\n{changes}" if note and changes else note
 
+    def _first_output(self, source: str) -> str:
+        return _FAST_OUTPUT_HEARD if self.cfg.agent.heard_not_typed and source == "voice" else _FAST_OUTPUT
+
+    def _done_note(self) -> str:
+        if not self.done_so_far:
+            return ""
+        done = "".join(f"- {raw} -> {outcome}\n" for raw, outcome in self.done_so_far[-12:])
+        return f"Already done for this request, in this order. Do not do it again, go on with the next part:\n{done}"
+
+    async def _objection(self, cmd: ActionCommand) -> str:
+        if cmd.verb not in _HANDS or cmd.verb in ("scroll", "open_app", "open_url"):
+            return ""
+        table = self.controls.latest if self.controls is not None else None
+        return objection(cmd, self.said, " ".join(self._typed), table, self._controls_to_model)
+
     async def _execute(self, cmd: ActionCommand) -> ActionResult:
         # A reference may invoke native AX directly rather than the mouse executor.
         if "ref" in cmd.args and isinstance(self.executor, MacOSExecutor):
@@ -363,28 +393,14 @@ class SkyDiveRuntime:
             except DesktopBlocked as exc:
                 return ActionResult(command=cmd, ok=False, error=str(exc))
 
-        async def dispatch(action: ActionCommand) -> ActionResult:
-            # Compare *resolved* points so switching from #N to pixels cannot undo a toggle.
-            points = self._voice_clicks
-            if (points is not None and cmd.verb in ("click", "double_click")
-                    and action.args.get("button") in (None, "left")
-                    and "x" in action.args and "y" in action.args):
-                x, y = float(action.args["x"]), float(action.args["y"])
-                if any(abs(x - a) <= 3 and abs(y - b) <= 3 for a, b in points):
-                    return ActionResult(command=action, ok=False,
-                                        error="Repeated click blocked. Check the screen and ask before trying again.")
-                # Even an executor error may follow a delivered mouse-down.
-                points.append((x, y))
-            return await self.executor.execute(action, self._latest_frame)
-
         if "ref" not in cmd.args:
-            return await dispatch(cmd)
+            return await self.executor.execute(cmd, self._latest_frame)
         if self.controls is None:
             return ActionResult(command=cmd, ok=False, error="there is no control list; use X Y from the screenshot")
         return await execute_on_control(
             cmd,
             self.controls,
-            dispatch,
+            lambda c: self.executor.execute(c, self._latest_frame),
             self._controls_to_model,
             select_all_keys=["cmd" if self._resolved_target() == "macos" else "ctrl", "a"],
             is_cancelled=self._cancel_event.is_set,
@@ -685,7 +701,6 @@ class SkyDiveRuntime:
         *,
         source: str = "text",
         wait: bool = True,
-        continuing_voice: bool = False,
     ) -> dict[str, Any]:
         goal = text.strip()
         if not goal:
@@ -706,11 +721,9 @@ class SkyDiveRuntime:
         self._live_stream_frames.clear()
         self._live_stream_event.clear()
         self._live_speech_event.clear()
-        if source != "voice":
-            self._voice_clicks = None
-        elif not continuing_voice or self._voice_clicks is None:
-            self._voice_clicks = []
         self._current_goal = goal
+        self._needs_word = False
+        self._typed = self._typed if self.done_so_far else []
         self._state = "running"
         self.history.log_user_input(goal, source=source)
         await self._emit("input.accepted", source=source, text=goal)
@@ -1170,10 +1183,11 @@ class SkyDiveRuntime:
                         f"[MODE: FAST_ACTION]\n"
                         f"Timestamp: {format_ts()}\n"
                         f"User request ({source}): {goal}\n"
+                        f"{self._done_note()}"
                         f"{frame_info}\n"
                         f"{_res_note(attach_frame)}"
                         f"Step: {step}/{self.cfg.agent.max_steps_per_task}\n"
-                        + _FAST_OUTPUT
+                        + self._first_output(source)
                     )
                 elif step == 1:
                     attach_frame = initial_frame
@@ -1181,9 +1195,10 @@ class SkyDiveRuntime:
                         f"[MODE: FAST_ACTION]\n"
                         f"Timestamp: {format_ts()}\n"
                         f"New user request ({source}): {goal}\n"
+                        f"{self._done_note()}"
                         f"{_res_note(attach_frame)}"
                         f"Step: {step}/{self.cfg.agent.max_steps_per_task}\n"
-                        + _FAST_OUTPUT
+                        + self._first_output(source)
                     )
                 elif not from_reflect:
                     # Fast closed-loop continuation: feed the freshly captured post-action screenshot
@@ -1344,6 +1359,19 @@ class SkyDiveRuntime:
                             )
                             step_results.append(res)
                             continue
+                        if self._needs_word:
+                            continue
+                        if self.cfg.agent.heard_not_typed and self.said and (reason := await self._objection(cmd)):
+                            self._needs_word = True
+                            res = ActionResult(command=cmd, ok=False, error=reason)
+                            step_results.append(res)
+                            await self._emit("action.result", step=step, **res.to_dict())
+                            continue
+                        entry = [cmd.raw, "interrupted, perhaps done"]
+                        if cmd.verb in _HANDS:
+                            self.done_so_far.append(entry)
+                        if cmd.verb in ("type", "set"):
+                            self._typed.append(str(cmd.args["text"]))
                         await self._emit("action.emit", step=step, raw=cmd.raw, verb=cmd.verb, args=cmd.args)
                         if cmd.verb == "wait":
                             # Event-driven interruptible wait:
@@ -1378,6 +1406,7 @@ class SkyDiveRuntime:
                             )
                         else:
                             res = await self._execute(cmd)
+                        entry[1] = res.outcome()
                         step_results.append(res)
                         await self._emit("action.result", step=step, **res.to_dict())
                         if cmd.verb == "say" and str(cmd.args.get("text", "")).strip():
@@ -1479,6 +1508,16 @@ class SkyDiveRuntime:
                 if ephemeral_probe:
                     _commit_ephemeral_user()
                 self.memory.append_assistant(raw_action_text, tag=f"fast_reply_step_{step}")
+
+                if self._needs_word:
+                    final_status = "needs_word"
+                    break
+                if (
+                    self.cfg.agent.heard_not_typed and source == "voice" and step == 1 and not has_real_action
+                    and "\n" not in self.said  # else an earlier part of the request may still be open
+                ):
+                    final_status = "not_for_me"
+                    break
 
                 if proactive_watch and step == 1 and has_real_action:
                     acted_any = True

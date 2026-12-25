@@ -252,7 +252,7 @@ function note(event) {
   if (['state', 'ready', 'needs'].includes(event.type)) label = event.text
   const last = log.at(-1)
   if (event.type === 'heard' && last?.type === 'heard' && !last.final) log.pop() // the same sentence, further on
-  if (['heard', 'say', 'task', 'error', 'needs', 'action', 'client'].includes(event.type)) {
+  if (['heard', 'say', 'ask', 'task', 'error', 'needs', 'action', 'client'].includes(event.type)) {
     log.push({ ...event, at: Date.now() })
     log.splice(0, log.length - LOG_LINES)
   }

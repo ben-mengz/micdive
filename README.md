@@ -82,6 +82,9 @@ keeps up better.)
 
 - **Interrupt:** say "stop" or "停", click the square on the bar at the bottom of the screen, or press Esc (macOS,
   Windows). When you begin a sentence with "no", "wait" or "不对", it holds until you have finished.
+- **Sending, deleting, paying:** it does these only if you ask for it. "Type hello" leaves the text in the field; say "send
+  it" to send it. This check goes by the words it heard and the names of the buttons, so it can miss a case. Speech
+  recognition also mishears: do not leave `/talk` on during other conversations.
 - **End:** type `/talk` again, and dsh shows what was heard. The cross on the bar or Esc twice end it too.
 - Speech is recognised on your computer (Chinese, Cantonese, English, Japanese, Korean). Audio does not leave it; the
   recognised words and screenshots go to the model chosen in the dsh session, without separate key or account.
@@ -117,6 +120,7 @@ keeps up better.)
 | Series of commands sent to the MCP server | goes on after a failed one | stops at the first failure or when you press Stop |
 | macOS: typing after Cmd+A | Cmd stays pressed | is released |
 | Voice: a pause in the middle of a sentence | the second half replaces the first, which may never be done | both halves are carried out, in order |
+| Voice: a button clicked before the sentence ends | can be clicked again afterwards, so a switch goes back | clicks wait for the end of the sentence, and the model is told what is already done |
 | Voice: you go on speaking | the running step waits until you are silent | it goes on, unless you take something back |
 | DeepSeek Harness | own app and MCP server | installs with one command, uses the model chosen in dsh, asks before first use |
 
@@ -212,6 +216,11 @@ set the quantity, choose express shipping and save, in English and in Chinese:
 - In Chinese (three short sentences) the quantity was in the form before the second sentence ended, in all three runs. In
   English (one sentence with a short pause) it got there within about half a second of the last word.
 - "Stop" during the task stopped it, 1 of 1 through dsh; "Stop" and "停下来" also worked when started directly.
+- Version 0.3.3, switches: "open the beam valve, turn on the beam, and raise the magnification two steps" and similar
+  sentences, on a test page and on a simulated electron microscope, 16 of 16 right. Version 0.3.1 clicked a switch twice in
+  1 of 14 runs here, and in 2 of 2 on another setup.
+- Version 0.3.3, a page with two chats: 8 recordings (dictation, a correction, talk with somebody else), nothing was sent
+  without being asked for.
 - Before the change for pauses, one run saved the order with the old quantity.
 
 In the web interface of dsh, the question before the first use and the Stop button were tried on Linux.
