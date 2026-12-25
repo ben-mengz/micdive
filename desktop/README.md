@@ -76,7 +76,9 @@ claude mcp add --scope user micdive -- "/Applications/MicDive.app/Contents/Resou
 
 - What you say is recognised on your computer, unless you choose a service for it. The words, screenshots and control lists go to the service you chose.
   Another program that uses MicDive sends what it sees to its own model.
-- API keys are encrypted with the keychain of macOS or the data protection of Windows, and only the app itself uses them.
+- API keys are stored encrypted. The key to them lies in the login keychain of macOS (item "MicDive") or is that of the data
+  protection of Windows. Other programs that run as you could read it there. Up to 0.1.2 macOS asked for the keychain password
+  after each update; the first start of 0.1.3 can ask one last time, to take the old keys over.
 - The MCP server listens on this computer only (127.0.0.1), wants an access key, and refuses web pages.
 - Settings: `~/Library/Application Support/MicDive` or `%APPDATA%\MicDive`. Speech recognition:
   `~/Library/Application Support/Skydive-Agent` or `%LOCALAPPDATA%\MiniSkydive`, shared with the plugin.

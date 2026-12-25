@@ -13,6 +13,7 @@ import { startMcp, Worker } from './mcp.mjs'
 import { baseUrl, checkModel, listModels, PRESETS, startModelEndpoint } from './model.mjs'
 import { newToken, Settings, SPEECH_KEY } from './settings.mjs'
 import { readWords, SPEECH_SERVICES, speechTarget, transcribe } from './speech.mjs'
+import { openVault } from './vault.mjs'
 import { testFeed, Updater } from './updater.mjs'
 import { translator } from './words.mjs'
 
@@ -519,14 +520,7 @@ if (!app.requestSingleInstanceLock()) {
   })
   app.whenReady().then(async () => {
     mkdirSync(app.getPath('userData'), { recursive: true })
-    const encrypted = safeStorage.isEncryptionAvailable()
-    settings = new Settings(join(app.getPath('userData'), 'settings.json'), {
-      encrypt: (text) => (encrypted ? `safe:${safeStorage.encryptString(text).toString('base64')}` : `plain:${Buffer.from(text).toString('base64')}`),
-      decrypt: (text) => {
-        const data = Buffer.from(text.slice(text.indexOf(':') + 1), 'base64')
-        return text.startsWith('safe:') ? safeStorage.decryptString(data) : data.toString()
-      },
-    })
+    settings = new Settings(join(app.getPath('userData'), 'settings.json'), openVault({ safeStorage }))
     agent = new Agent(launchAgent)
     agent.on('event', note)
     agent.on('log', (text) => writeFileSync(join(app.getPath('userData'), 'last-session.log'), text))

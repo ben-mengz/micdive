@@ -60,25 +60,36 @@ export const newToken = () => randomBytes(24).toString('base64url')
 
 export class Settings {
   #keys = {}
+  #unread = {} // stored keys that could not be decrypted now, for example because access was refused
 
-  /** @param vault `{ encrypt(text) -> string, decrypt(string) -> text }` */
+  /** @param vault `{ encrypt(text) -> string, decrypt(string) -> text, outdated(string) -> boolean }` */
   constructor(file, vault) {
     this.file = file
     this.vault = vault
     this.values = DEFAULTS
     this.problem = ''
+    let rewrite = false
     if (existsSync(file)) {
       try {
         const { keys, models, ...saved } = JSON.parse(readFileSync(file, 'utf8'))
         if (saved.language === 'auto') delete saved.language // written by the first build of 0.1.0
         this.values = { ...merge(DEFAULTS, saved), models: models.map((model) => merge(MODEL, model)) }
-        for (const [id, key] of Object.entries(keys)) this.#keys[id] = vault.decrypt(key)
+        for (const [id, key] of Object.entries(keys)) {
+          try {
+            this.#keys[id] = vault.decrypt(key)
+            rewrite ||= vault.outdated(key)
+          } catch (error) {
+            this.#unread[id] = key
+            this.problem = `A saved API key could not be read (${error.message}). Restart MicDive to try again, or enter the key again.`
+          }
+        }
       } catch (error) {
         this.problem = `Settings could not be read completely: ${error.message}`
         renameSync(file, `${file}.broken`)
       }
     }
     if (!this.values.mcp.token) this.update({ mcp: { token: newToken() } })
+    else if (rewrite) this.#save()
   }
 
   /** The model in use, or undefined. */
@@ -91,6 +102,7 @@ export class Settings {
   }
 
   setKey(id, key) {
+    delete this.#unread[id]
     if (key.trim()) this.#keys[id] = key.trim()
     else delete this.#keys[id]
     this.#save()
@@ -112,6 +124,7 @@ export class Settings {
   removeModel(id) {
     const models = this.values.models.filter((model) => model.id !== id)
     delete this.#keys[id]
+    delete this.#unread[id]
     this.values = { ...this.values, models, activeModel: this.values.activeModel === id ? models[0]?.id ?? '' : this.values.activeModel }
     this.#save()
   }
@@ -126,7 +139,7 @@ export class Settings {
   #save() {
     mkdirSync(dirname(this.file), { recursive: true })
     const text = JSON.stringify({
-      ...this.values, keys: Object.fromEntries(Object.entries(this.#keys).map(([id, key]) => [id, this.vault.encrypt(key)])),
+      ...this.values, keys: { ...this.#unread, ...Object.fromEntries(Object.entries(this.#keys).map(([id, key]) => [id, this.vault.encrypt(key)])) },
     }, null, 2)
     writeFileSync(`${this.file}.part`, text, { mode: 0o600 })
     renameSync(`${this.file}.part`, this.file)

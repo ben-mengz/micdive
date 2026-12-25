@@ -5,7 +5,7 @@ import { join } from 'node:path'
 import { test } from 'node:test'
 import { DEFAULTS, merge, Settings } from '../src/settings.mjs'
 
-const vault = { encrypt: (text) => [...text].reverse().join(''), decrypt: (text) => [...text].reverse().join('') }
+const vault = { encrypt: (text) => [...text].reverse().join(''), decrypt: (text) => [...text].reverse().join(''), outdated: () => false }
 const place = () => join(mkdtempSync(join(tmpdir(), 'micdive-')), 'settings.json')
 
 test('models and keys are kept, the key not in plain text', () => {
@@ -40,6 +40,28 @@ test('the window is English unless Chinese is chosen, also after the first build
   const next = new Settings(file, vault)
   assert.equal(next.values.language, 'en')
   assert.equal(next.key(next.model.id), 'secret')
+})
+
+test('a key that cannot be read now is kept for the next start, and the models stay', () => {
+  const file = place()
+  const settings = new Settings(file, vault)
+  const id = settings.addModel({ label: 'A' })
+  settings.setKey(id, 'secret')
+  const refused = new Settings(file, { ...vault, decrypt() { throw new Error('refused') } })
+  assert.equal(refused.model.id, id)
+  assert.equal(refused.key(id), '')
+  assert.match(refused.problem, /API key could not be read/)
+  refused.update({ language: 'zh' })
+  assert.equal(new Settings(file, vault).key(id), 'secret')
+})
+
+test('keys stored in an older way are written again at the start', () => {
+  const file = place()
+  const settings = new Settings(file, vault)
+  settings.setKey(settings.addModel({}), 'secret')
+  const next = { encrypt: (text) => `new ${text}`, decrypt: vault.decrypt, outdated: () => true }
+  new Settings(file, next)
+  assert.ok(readFileSync(file, 'utf8').includes('new secret'))
 })
 
 test('a broken file is set aside and the app starts', () => {
