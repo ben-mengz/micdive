@@ -71,9 +71,12 @@ export async function connect(name, entry) {
   await run(claude, ['mcp', 'add', '--scope', 'user', NAME, '--', entry.python, entry.bridge, entry.connection])
 }
 
-export function isAdded(file) {
+export function isAdded(file, entry) {
   try {
-    return NAME in (JSON.parse(readFileSync(file, 'utf8')).mcpServers ?? {})
+    const current = JSON.parse(readFileSync(file, 'utf8')).mcpServers?.[NAME]
+    if (!current) return false
+    if (!entry) return true // connect() also replaces a stale entry
+    return current.command === entry.python && JSON.stringify(current.args) === JSON.stringify([entry.bridge, entry.connection])
   } catch {
     return false
   }

@@ -1,16 +1,16 @@
 # MicDive, the app
 
-Open it, talk or type, and it operates your computer. Nothing else to install: Python and all packages are inside.
+Open it, talk or type, and it operates your computer. No system Python setup is needed: macOS contains the Python runtime; Windows downloads it and pinned wheels directly from upstream on the first run.
 Other AI programs can use it over MCP.
 
-This folder is on the branch `desktop-app`. The plugin for DeepSeek Harness is on `main` and `harness-plugin`; both use the
+The desktop app and the plugin for DeepSeek Harness share this repository; both use the
 same agent in `../src`. Status: first version, see [Tested](#tested).
 
 ## Start
 
 1. **macOS** (Apple silicon, macOS 14 or later): open the dmg and drag MicDive to Applications. The app is not signed with a
    paid certificate. If macOS refuses to open it: System Settings, Privacy & Security, **Open Anyway**.
-   **Windows** 10 or 11: run the installer. SmartScreen: **More info**, **Run anyway**.
+   **Windows** 10 or 11 (x64): run the installer. SmartScreen: **More info**, **Run anyway**. On the first run, review the upstream licences and choose **Agree and download** if you accept. MicDive fetches the exact Python 3.12.16 build directly from the Astral GitHub release and hash-pinned wheels from PyPI, into its personal application-data folder; no system Python install or elevation is required. Internet access is necessary for setup. Subsequent starts reuse the verified runtime.
 2. **Model**: choose a service, **Add API**, enter the key, **Find models**, **Test**. The test sends one picture and shows
    whether the model reads pictures, how fast it answers and whether it can answer without thinking first. It also finds
    out in which form the model gives positions. Several APIs can be saved; one is in use.
@@ -24,7 +24,7 @@ Say "stop", or press Esc, to interrupt; Esc twice ends it. The first time, the s
 230 MB). 
 **Updates**: MicDive looks for a new version on the [release page](https://github.com/ben-mengz/micdive/releases) at start and
 every 6 hours, shows it, and installs it when you press **Update and restart**. It installs only a file with the published
-checksum; on macOS it must also carry the same signature as the installed app. Switch it off under **General**.
+checksum; on macOS it must also carry the same signature as the installed app. Switch it off under **General**. If the Python runtime path changes after a Windows update, reconnect any external MCP clients once in MicDive (or copy the updated configuration). Your settings are preserved.
 
 If macOS shows MicDive as allowed but MicDive says it is not: **Permissions**, **Ask again from the start**.
 
@@ -107,7 +107,7 @@ npm test
 npm run dist      # release/MicDive-<version>-mac-arm64.dmg or -win-x64.exe
 ```
 
-`npm start` runs it from the source with the Python in `vendor/python` (`npm run python`), or with `MICDIVE_PYTHON`.
+`npm start` runs it from the source with the Python in `vendor/python` (`npm run python`), or with `MICDIVE_PYTHON`. The packaged Windows app instead downloads its runtime on the first run. `npm run dist` on Windows excludes `vendor/python`, even if a development runtime is present. The exact upstream wheel requirements and SHA-256 values are in `runtime/requirements-windows-x64.lock`.
 
 | Path | Content |
 | --- | --- |

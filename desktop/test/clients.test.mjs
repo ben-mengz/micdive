@@ -17,6 +17,8 @@ test('an entry is added and everything else stays', () => {
   assert.equal(config.theme, 'dark')
   assert.deepEqual(Object.keys(config.mcpServers), ['other', 'micdive'])
   assert.equal(isAdded(file), true)
+  assert.equal(isAdded(file, entry), true)
+  assert.equal(isAdded(file, { ...entry, python: 'new-runtime/python.exe' }), false)
 })
 
 test('a file that cannot be read is left alone', () => {
