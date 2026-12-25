@@ -1,5 +1,17 @@
 # MicDive: talk, and your computer does it while you speak
 
+**[Homepage](https://ben-mengz.github.io/micdive/) · [EDMORE](https://ben-mengz.github.io/EDMORE/)**
+
+MicDive is available as a standalone desktop application, with a choice of model APIs, speech recognition and an MCP server for other AI programs. The DeepSeek Harness plugin is also available.
+
+## Standalone desktop app
+
+- [Release v0.1.3](https://github.com/ben-mengz/micdive/releases/tag/v0.1.3) and [all releases](https://github.com/ben-mengz/micdive/releases): see the listed assets for current platform availability.
+- [Installation, permissions, model configuration and source build instructions](desktop/README.md).
+- For microscopy workflows, see [EDMORE](https://github.com/ben-mengz/EDMORE).
+
+## DeepSeek Harness plugin
+
 A plugin for DeepSeek Harness (dsh). The agent looks at the screen, moves the mouse, types and checks the
 result, in the programs you already have. In the spirit of OpenAI's Skydive, but open source, inside DeepSeek Harness,
 with the model of your choice, and on Linux as well as Windows and macOS.

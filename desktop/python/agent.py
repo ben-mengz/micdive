@@ -25,6 +25,7 @@ from pathlib import Path
 from typing import Any
 
 from skydive_agent import voice
+from skydive_agent.actions.macos_desktop import BLOCKED, require_desktop
 
 SPEECH_MODEL_BYTES = 239_600_000  # model.int8.onnx and tokens.txt
 
@@ -149,6 +150,16 @@ class Ears:
             self._fail(exc)
 
 
+async def move_overlay(event: Any, bar: Any) -> None:
+    """Keep the HUD from eating clicks, and restore it even if no result is emitted."""
+    if bar is None:
+        return
+    if event.type in ("task.stopped", "task.completed"):
+        await bar.step_aside(False)
+    elif event.type in ("action.emit", "action.result") and event.data["verb"] in voice.HANDS:
+        await bar.step_aside(event.type == "action.emit")
+
+
 async def run(report: Any, commands: "queue.Queue[str]", bar: Any = None) -> None:
     from skydive_agent.agent.runtime import SkyDiveRuntime
     from skydive_agent.api.skydive_session import SkydiveAppSession
@@ -163,6 +174,8 @@ async def run(report: Any, commands: "queue.Queue[str]", bar: Any = None) -> Non
                 reading_along.reset(mark)
 
     with tempfile.TemporaryDirectory(prefix="micdive-", ignore_cleanup_errors=True) as runs_dir:
+        if sys.platform == "darwin":
+            require_desktop()
         if not await voice.wait_for_permissions(report, commands):
             return
         install_speech_detector()
@@ -183,16 +196,16 @@ async def run(report: Any, commands: "queue.Queue[str]", bar: Any = None) -> Non
             client.close()
 
         async def on_event(event: Any) -> None:
-            if event.type in ("action.emit", "action.result") and event.data["verb"] in voice.HANDS:
-                if bar is not None:
-                    await bar.step_aside(event.type == "action.emit")
-                if event.type == "action.result":
-                    report("act", text=event.data["verb"])
+            await move_overlay(event, bar)
+            if event.type == "action.result" and event.data["verb"] in voice.HANDS:
+                report("act", text=event.data["verb"])
             if event.type == "action.emit" and event.data["verb"] == "done":
                 if text := event.data["args"].get("text"):
                     report("say", text=text)
             elif event.type == "action.emit" and event.data["verb"] not in ("noop", "say"):
                 report("action", text=event.data["raw"])
+            if event.type == "action.result" and (event.data.get("error") or "").startswith(BLOCKED):
+                fail(RuntimeError(event.data["error"]))
             if event.type == "action.result" and "Accessibility permission" in (event.data.get("error") or ""):
                 missing = voice.missing_permissions()
                 fail(PermissionError(voice.ask_for_permissions(missing) if missing else event.data["error"]))

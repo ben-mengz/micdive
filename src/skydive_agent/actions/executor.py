@@ -8,6 +8,7 @@ import subprocess
 import sys
 import tempfile
 import time
+from dataclasses import replace
 from pathlib import Path
 from typing import Any, Awaitable, Callable, Protocol
 
@@ -15,6 +16,7 @@ from PIL import Image
 
 from ..types import ActionCommand, ActionResult, ScreenFrame
 from .esc_monitor import SYNTHETIC_EVENT_TAG
+from .macos_desktop import BLOCKED, DesktopBlocked, require_desktop
 
 # Common Chinese/English macOS application aliases -> macOS .app bundle names
 APP_ALIASES: dict[str, str] = {
@@ -255,6 +257,8 @@ class MacOSExecutor:
                 ms = max(0, min(2_000, int(cmd.args.get("ms", 200))))
                 await asyncio.sleep(ms / 1000.0)
                 return ActionResult(command=cmd, ok=True, elapsed_ms=(time.perf_counter() - t0) * 1000.0)
+            # Check even for application launches; do not activate software over a locked screen.
+            require_desktop()
             if verb == "open_app":
                 await self._open_app(str(cmd.args.get("text", "")))
                 return ActionResult(command=cmd, ok=True, elapsed_ms=(time.perf_counter() - t0) * 1000.0)
@@ -346,6 +350,11 @@ class MacOSExecutor:
             await asyncio.sleep(self.app_open_wait_ms / 1000.0)
 
     def _exec_quartz_sync(self, verb: str, args: dict[str, Any], frame: ScreenFrame | None = None) -> None:
+        # Revalidate here on the input thread, after the permission check,
+        # immediately before translating coordinates or injecting input.
+        if frame is None or frame.desktop_context is None:
+            raise DesktopBlocked(BLOCKED + "no verified local screenshot. Observe the intended window first.")
+        require_desktop(frame.desktop_context)
         import Quartz
 
         bounds = get_macos_logical_bounds()
@@ -354,6 +363,8 @@ class MacOSExecutor:
             return coords_to_logical(x, y, frame=frame, bounds=bounds, coord_space=self.coord_space)
 
         def _post_mouse(ev_type: int, px: float, py: float, btn: int, click_state: int = 1) -> None:
+            if ev_type in (Quartz.kCGEventLeftMouseDown, Quartz.kCGEventRightMouseDown, Quartz.kCGEventOtherMouseDown):
+                require_desktop(frame.desktop_context)
             ev = Quartz.CGEventCreateMouseEvent(None, ev_type, (px, py), btn)
             Quartz.CGEventSetIntegerValueField(ev, Quartz.kCGEventSourceUserData, SYNTHETIC_EVENT_TAG)
             if click_state > 1:
@@ -509,6 +520,7 @@ class MacOSExecutor:
             _post_mouse(Quartz.kCGEventMouseMoved, px, py, Quartz.kCGMouseButtonLeft)
             time.sleep(0.015)
             # Standard convention: dy > 0 scrolls down, dy < 0 scrolls up; Quartz pixel unit uses negative = down.
+            require_desktop(frame.desktop_context)
             ev = Quartz.CGEventCreateScrollWheelEvent(None, Quartz.kCGScrollEventUnitPixel, 2, -dy, -dx)
             Quartz.CGEventSetIntegerValueField(ev, Quartz.kCGEventSourceUserData, SYNTHETIC_EVENT_TAG)
             Quartz.CGEventPost(Quartz.kCGHIDEventTap, ev)
@@ -679,20 +691,29 @@ def _capture_via_quartz(*, max_edge: int, jpeg_quality: int, seq: int, display_i
 def capture_macos_screen(*, max_edge: int = 896, jpeg_quality: int = 65, seq: int = 0) -> ScreenFrame:
     """Capture the current macOS main display into a downscaled JPEG ScreenFrame.
 
-    Prefers native Quartz `CGDisplayCreateImage` (in-process, Retina-safe, no temp files)
-    and falls back to `screencapture -x` if Quartz is unavailable.
+    Native Quartz captures the verified cursor display. A command-line fallback
+    is safe only when there is exactly one active display.
     """
     if sys.platform != "darwin":
         raise RuntimeError("capture_macos_screen is only available on macOS")
 
-    frame = _capture_via_quartz(max_edge=max_edge, jpeg_quality=jpeg_quality, seq=seq)
+    context = require_desktop()
+    frame = _capture_via_quartz(max_edge=max_edge, jpeg_quality=jpeg_quality, seq=seq, display_id=context[2])
     if frame is not None:
-        return frame
+        require_desktop(context)
+        return replace(frame, desktop_context=context)
 
+    import Quartz
+    error, displays, count = Quartz.CGGetActiveDisplayList(2, None, None)
+    if error or count != 1 or int(displays[0]) != context[2]:
+        raise DesktopBlocked(BLOCKED + "could not capture the verified display. Observe the intended window again.")
+    # The unambiguous single-display fallback preserves support where Quartz's
+    # native image API is unavailable. Recheck around this slower operation.
+    require_desktop(context)
     with tempfile.NamedTemporaryFile(suffix=".png", delete=False) as tmp:
         tmp_path = Path(tmp.name)
     try:
-        subprocess.run(["screencapture", "-x", "-t", "png", str(tmp_path)], check=True, timeout=5)
+        subprocess.run(["screencapture", "-x", "-D", "1", "-t", "png", str(tmp_path)], check=True, timeout=5)
         with Image.open(tmp_path) as im:
             im = im.convert("RGB")
             w, h = im.size
@@ -701,10 +722,10 @@ def capture_macos_screen(*, max_edge: int = 896, jpeg_quality: int = 65, seq: in
                 im = im.resize((max(1, int(w * scale)), max(1, int(h * scale))), Image.Resampling.LANCZOS)
             buf = io.BytesIO()
             im.save(buf, format="JPEG", quality=jpeg_quality)
-            return ScreenFrame(jpeg_bytes=buf.getvalue(), width=im.width, height=im.height, seq=seq)
+            require_desktop(context)
+            return ScreenFrame(jpeg_bytes=buf.getvalue(), width=im.width, height=im.height, seq=seq, desktop_context=context)
     finally:
         tmp_path.unlink(missing_ok=True)
-
 
 def normalize_device_target(target: str = "auto", *, platform_override: str | None = None) -> str:
     """Resolve configured target (`auto` | `macos` | `windows` | `linux` | `android` | `phone`) to canonical backend."""

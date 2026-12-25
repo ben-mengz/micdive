@@ -11,6 +11,7 @@ import time
 from pathlib import Path
 from typing import Any
 
+from ..actions.macos_desktop import require_desktop
 from .ownership import own_process_ids
 from .table import RawControl, RawWindow, Rect, TextLabel
 
@@ -66,6 +67,7 @@ class MacReader:
         self._web_asked: dict[int, tuple[Any, str]] = {}  # apps asked to publish the controls of their web view
         self._web_due: dict[int, float] = {}  # asked, page not seen yet: when to stop waiting for it
         self._first_read = True
+        self._desktop_context = None
 
     def _front_window(self) -> Any:
         for w in self.ax.GetOnScreenWindows():  # front to back
@@ -133,11 +135,13 @@ class MacReader:
         return False
 
     def read_window(self, deadline: float) -> RawWindow | None:
+        context = require_desktop()
+        self._desktop_context = None
         ax = self.ax
         if not ax.IsAccessibilityEnabled():
             raise PermissionError("macOS Accessibility permission is off, so no control table")
         front = self._front_window()
-        if front is None:
+        if front is None or front.pid != context[0] or front.window_id != context[3]:
             return None
         app = ax.ApplicationControl(element=ax.ControlFromPID(front.pid))
         ax.SetMessagingTimeout(app.Element, 0.4)
@@ -156,6 +160,8 @@ class MacReader:
         complete = self._walk(window.Element, clip, controls, labels, deadline, focused) and page_ready
         if app.MenuBar is not None:
             self._menu_bar(app.MenuBar.Element, controls, deadline)
+        require_desktop(context)
+        self._desktop_context = context
         return RawWindow(app=front.owner_name, title=front.title or window.Name or "", controls=controls,
                          labels=labels, pid=front.pid, complete=complete)
 
@@ -259,15 +265,27 @@ class MacReader:
 
     # --------------------------------------------------------- one control
     def rect(self, handle: Any) -> Rect | None:
+        if self._desktop_context is None:
+            raise RuntimeError("No verified macOS control window; observe again")
+        require_desktop(self._desktop_context)
         return _rect(self.ax.GetRect(handle))
 
     def value(self, handle: Any) -> str | None:
+        if self._desktop_context is None:
+            raise RuntimeError("No verified macOS control window; observe again")
+        require_desktop(self._desktop_context)
         return _text(self.ax.GetAttribute(handle, "AXValue"))
 
     def scroll_into_view(self, handle: Any) -> bool:
+        if self._desktop_context is None:
+            raise RuntimeError("No verified macOS control window; observe again")
+        require_desktop(self._desktop_context)
         return self.ax.PerformAction(handle, "AXScrollToVisible")
 
     def press(self, handle: Any) -> bool:
+        if self._desktop_context is None:
+            raise RuntimeError("No verified macOS control window; observe again")
+        require_desktop(self._desktop_context)
         return self.ax.PerformAction(handle, "AXPress")
 
     def close(self) -> None:

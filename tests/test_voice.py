@@ -134,3 +134,31 @@ def test_the_user_can_give_up_waiting(monkeypatch):
     commands = queue.Queue()
     commands.put("quit")
     assert not asyncio.run(voice.wait_for_permissions(lambda kind, text: None, commands))
+
+
+def test_voice_click_once_per_goal(tmp_path, monkeypatch):
+    from skydive_agent.types import ActionCommand, ActionResult
+    monkeypatch.setattr(voice, "ensure_silero", lambda: "")
+    cfg = voice.make_config(str(tmp_path))
+    assert not cfg.agent.early_action_on_partial
+
+    async def scenario():
+        runtime = make_session(tmp_path, True).runtime
+        del runtime.submit_text
+        runtime._run_goal = AsyncMock()
+        calls = []
+        async def fake_mouse(action, frame):
+            calls.append(action.args)
+            return ActionResult(command=action)
+        runtime.executor.execute = fake_mouse
+        for goal in ("turn on", "turn off"):
+            await runtime.submit_text(goal, source="voice")
+            for x, allowed in [(20, True), (21, False), (80, True)]:
+                result = await runtime._execute(ActionCommand("click", {"x": x, "y": 5}, "click"))
+                assert result.ok == allowed
+            await runtime.submit_text(goal + " please", source="voice", continuing_voice=True)
+            replay = await runtime._execute(ActionCommand("click", {"x": 20, "y": 5}, "click"))
+            assert not replay.ok
+        assert len(calls) == 4
+
+    asyncio.run(scenario())

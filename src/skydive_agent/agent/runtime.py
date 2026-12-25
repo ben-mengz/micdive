@@ -16,6 +16,7 @@ from typing import Any, Awaitable, Callable
 from PIL import Image, ImageDraw
 
 from ..actions.bash_tool import parse_bash_directive, run_safe_bash
+from ..actions.macos_desktop import BLOCKED, DesktopBlocked, require_desktop
 from ..actions.executor import (
     ActionExecutor,
     DryRunExecutor,
@@ -112,6 +113,7 @@ class SkyDiveRuntime:
         self._prefill_task: asyncio.Task[None] | None = None
         self._server_len_checked: bool = False
         self._current_goal: str | None = None
+        self._voice_clicks: list[tuple[float, float]] | None = None
         self._state: str = "idle"
         self._cancel_event = asyncio.Event()
         self._resume_event = asyncio.Event()
@@ -227,6 +229,7 @@ class SkyDiveRuntime:
                     height=h,
                     seq=frame.seq,
                     ts=frame.ts,
+                    desktop_context=frame.desktop_context,
                     mime_type="image/jpeg",
                 ), pt
         except Exception:
@@ -252,6 +255,7 @@ class SkyDiveRuntime:
                     height=im.height,
                     seq=frame.seq,
                     ts=frame.ts,
+                    desktop_context=frame.desktop_context,
                     mime_type="image/jpeg",
                 )
         except Exception:
@@ -350,14 +354,37 @@ class SkyDiveRuntime:
         return f"{note}\n{since_text}:\n{changes}" if note and changes else note
 
     async def _execute(self, cmd: ActionCommand) -> ActionResult:
+        # A reference may invoke native AX directly rather than the mouse executor.
+        if "ref" in cmd.args and isinstance(self.executor, MacOSExecutor):
+            try:
+                if self._latest_frame is None or self._latest_frame.desktop_context is None:
+                    raise DesktopBlocked(BLOCKED + "no verified local screenshot. Observe the intended window first.")
+                require_desktop(self._latest_frame.desktop_context)
+            except DesktopBlocked as exc:
+                return ActionResult(command=cmd, ok=False, error=str(exc))
+
+        async def dispatch(action: ActionCommand) -> ActionResult:
+            # Compare *resolved* points so switching from #N to pixels cannot undo a toggle.
+            points = self._voice_clicks
+            if (points is not None and cmd.verb in ("click", "double_click")
+                    and action.args.get("button") in (None, "left")
+                    and "x" in action.args and "y" in action.args):
+                x, y = float(action.args["x"]), float(action.args["y"])
+                if any(abs(x - a) <= 3 and abs(y - b) <= 3 for a, b in points):
+                    return ActionResult(command=action, ok=False,
+                                        error="Repeated click blocked. Check the screen and ask before trying again.")
+                # Even an executor error may follow a delivered mouse-down.
+                points.append((x, y))
+            return await self.executor.execute(action, self._latest_frame)
+
         if "ref" not in cmd.args:
-            return await self.executor.execute(cmd, self._latest_frame)
+            return await dispatch(cmd)
         if self.controls is None:
             return ActionResult(command=cmd, ok=False, error="there is no control list; use X Y from the screenshot")
         return await execute_on_control(
             cmd,
             self.controls,
-            lambda c: self.executor.execute(c, self._latest_frame),
+            dispatch,
             self._controls_to_model,
             select_all_keys=["cmd" if self._resolved_target() == "macos" else "ctrl", "a"],
             is_cancelled=self._cancel_event.is_set,
@@ -507,6 +534,7 @@ class SkyDiveRuntime:
             height=frame.height,
             seq=self._frame_seq,
             ts=frame.ts,
+            desktop_context=frame.desktop_context,
             mime_type=frame.mime_type,
         )
         saved = self.history.save_frame(sequenced, label=label)
@@ -657,6 +685,7 @@ class SkyDiveRuntime:
         *,
         source: str = "text",
         wait: bool = True,
+        continuing_voice: bool = False,
     ) -> dict[str, Any]:
         goal = text.strip()
         if not goal:
@@ -677,6 +706,10 @@ class SkyDiveRuntime:
         self._live_stream_frames.clear()
         self._live_stream_event.clear()
         self._live_speech_event.clear()
+        if source != "voice":
+            self._voice_clicks = None
+        elif not continuing_voice or self._voice_clicks is None:
+            self._voice_clicks = []
         self._current_goal = goal
         self._state = "running"
         self.history.log_user_input(goal, source=source)
@@ -774,6 +807,7 @@ class SkyDiveRuntime:
             height=compact.height,
             seq=self._frame_seq,
             ts=compact.ts,
+            desktop_context=compact.desktop_context,
             mime_type=compact.mime_type,
         )
         saved = self.history.save_frame(sequenced, label=label)
@@ -834,6 +868,7 @@ class SkyDiveRuntime:
                     height=c.height,
                     seq=fr.seq,
                     ts=fr.ts,
+                    desktop_context=fr.desktop_context,
                     mime_type=c.mime_type,
                     saved_path=fr.saved_path,
                 )
@@ -999,6 +1034,7 @@ class SkyDiveRuntime:
                 height=compact.height,
                 seq=self._frame_seq,
                 ts=compact.ts,
+                desktop_context=compact.desktop_context,
                 mime_type=compact.mime_type,
             )
             initial_frame = self.history.save_frame(compact, label="watch")

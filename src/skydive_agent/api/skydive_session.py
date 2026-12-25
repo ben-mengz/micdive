@@ -728,6 +728,7 @@ class SkydiveAppSession:
                 height=f.height,
                 seq=seq,
                 ts=f.ts,
+                desktop_context=f.desktop_context,
                 mime_type=f.mime_type,
             )
         can_local = (
@@ -1079,7 +1080,10 @@ class SkydiveAppSession:
         self._tasks[tid] = rec
         await self.emit("task.updated", **rec)
         await self.set_label("Working", detail="Action")
-        await self.runtime.submit_text(_join_spoken(self._spoken) if self._spoken else goal, source=source, wait=False)
+        await self.runtime.submit_text(
+            _join_spoken(self._spoken) if self._spoken else goal, source=source, wait=False,
+            continuing_voice=len(self._spoken) > 1,
+        )
 
     def _cancel_partial_asr(self) -> None:
         t = self._partial_asr_task
@@ -1511,6 +1515,7 @@ class SkydiveAppSession:
                     height=compact.height,
                     seq=self.runtime._frame_seq,
                     ts=compact.ts,
+                    desktop_context=compact.desktop_context,
                     mime_type=compact.mime_type,
                 )
                 try:

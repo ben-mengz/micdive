@@ -19,7 +19,8 @@ const BUILDS = {
 }
 const SILERO = ['https://huggingface.co/deepghs/silero-vad-onnx/resolve/main/silero_vad.onnx', '2623a2953f6ff3d2c1e61740c6cdb7168133479b267dfef114a4a3cc5bdd788f']
 
-const [platform = process.platform, arch = process.arch] = process.argv.slice(2)
+const installer = process.argv.includes('--installer')
+const [platform = process.platform, arch = process.arch] = process.argv.slice(2).filter(arg => arg !== '--installer')
 const [triple, sha256, uvPlatform] = BUILDS[`${platform}-${arch}`] ?? (() => { throw new Error(`no Python for ${platform}-${arch}`) })()
 
 async function download(url, wanted, file) {
@@ -37,6 +38,9 @@ const vendor = join(HERE, 'vendor')
 const python = join(vendor, 'python')
 mkdirSync(vendor, { recursive: true })
 await download(SILERO[0], SILERO[1], join(vendor, 'silero_vad.onnx'))
+// For the Windows installer, users explicitly download Python and wheels from the upstream distributors.
+// Keep an existing development runtime intact: only Silero is needed for packaging.
+if (installer && platform === 'win32') process.exit(0)
 const archive = `cpython-${VERSION}-${triple}.tar.gz`
 await download(`https://github.com/astral-sh/python-build-standalone/releases/download/${RELEASE}/cpython-${VERSION}%2B${RELEASE}-${triple}-install_only_stripped.tar.gz`, sha256, join(vendor, archive))
 rmSync(python, { recursive: true, force: true })

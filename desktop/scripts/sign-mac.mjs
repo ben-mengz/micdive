@@ -59,7 +59,9 @@ export default async function sign(options) {
     console.warn('  No key of our own (node scripts/sign-mac.mjs makes one): signed ad hoc, macOS will ask for the permissions again.')
     return signAsync(options)
   }
-  await signAsync({ ...options, identity: identity(), identityValidation: false, keychain: KEYCHAIN, preAutoEntitlements: false, timestamp: 'none' })
+  // The timestamp counts only per file. Without 'none' codesign asks Apple's server for each of the thousands of files.
+  const optionsForFile = (file) => ({ ...options.optionsForFile?.(file), timestamp: 'none' })
+  await signAsync({ ...options, identity: identity(), identityValidation: false, keychain: KEYCHAIN, preAutoEntitlements: false, optionsForFile })
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) console.log(`Signing key: ${makeKey()}`)

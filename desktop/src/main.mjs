@@ -16,6 +16,7 @@ import { readWords, SPEECH_SERVICES, speechTarget, transcribe } from './speech.m
 import { openVault } from './vault.mjs'
 import { testFeed, Updater } from './updater.mjs'
 import { translator } from './words.mjs'
+import { installRuntime, planRuntime, readyRuntime } from './windows-bootstrap.mjs'
 
 const HERE = dirname(fileURLToPath(import.meta.url))
 const UI = join(HERE, '..', 'ui')
@@ -28,6 +29,8 @@ const PAGES = {
 }
 const LINKS = new Set([
   'https://github.com/MiG-NJU/MiniSkydive', 'https://arxiv.org/abs/2612.35593', 'https://github.com/FunAudioLLM/SenseVoice',
+  'https://huggingface.co/FunAudioLLM/SenseVoiceSmall',
+  'https://github.com/QwenAudio/SenseVoice/blob/995f3f014d60436dd3f0272b1cad4daa6a46d35c/MODEL_LICENSE.md',
   'https://github.com/k2-fsa/sherpa-onnx', 'https://github.com/QwenLM/Qwen3-ASR', 'https://github.com/snakers4/silero-vad', 'https://github.com/CursorTouch/MacOS-MCP',
   'https://github.com/CursorTouch/Windows-MCP', 'https://github.com/yinkaisheng/Python-UIAutomation-for-Windows',
   'https://www.electronjs.org', 'https://www.python.org',
@@ -44,6 +47,9 @@ let updater
 let replace // the last step of an update, run after the agent has stopped
 let label = ''
 let quitting = false
+let runtimeExecutable
+let runtimeWindow
+let runtimeSetupAbort
 const log = []
 
 app.setName('MicDive')
@@ -60,10 +66,58 @@ const SOURCE_DIR = app.isPackaged ? join(RESOURCES, 'agent', 'src') : join(RESOU
 
 function python() {
   if (process.env.MICDIVE_PYTHON) return process.env.MICDIVE_PYTHON
+  if (runtimeExecutable) return runtimeExecutable
   const home = app.isPackaged ? join(RESOURCES, 'python') : join(HERE, '..', 'vendor', 'python')
   return process.platform === 'win32' ? join(home, 'python.exe') : join(home, 'bin', 'python3')
 }
 
+/** Windows packaged app only. Explicit consent precedes all upstream downloads. */
+async function windowsRuntime() {
+  const plan = await planRuntime(app.getPath('userData'), join(RESOURCES, 'requirements-windows-x64.lock'))
+  if (await readyRuntime(plan)) return plan.executable
+  const zh = settings.values.language === 'zh'
+  for (;;) {
+    const consent = await dialog.showMessageBox({
+      type: 'question', title: 'MicDive', noLink: true, defaultId: 2, cancelId: 2,
+      message: zh ? '首次运行：准备 Python 环境' : 'First run: prepare the Python environment',
+      detail: zh
+        ? 'Windows 版不包含 Python 或原生依赖。继续后，将从 Astral 官方 GitHub 发布下载 Python 3.12.16，并直接从 PyPI 下载校验过哈希的依赖。安装仅位于 MicDive 的个人数据目录，不修改系统 Python。Python、Microsoft VC Runtime 和各依赖的上游许可适用。请先查看许可；只有同意后才开始下载。需要联网，可能耗时几分钟。'
+        : 'The Windows installer does not contain Python or native dependencies. Continuing downloads Python 3.12.16 from Astral’s official GitHub release and hash-pinned dependencies directly from PyPI, to MicDive’s private user-data folder only. System Python is not changed. The upstream Python, Microsoft VC Runtime and dependency licences apply. Review the terms before agreeing. Internet access is required and setup may take several minutes.',
+      buttons: zh ? ['同意并下载', '查看许可', '退出'] : ['Agree and download', 'Review licences', 'Quit'],
+    })
+    if (consent.response === 2) return undefined
+    if (consent.response === 1) {
+      await shell.openExternal('https://docs.python.org/3/license.html')
+      await shell.openExternal('https://visualstudio.microsoft.com/license-terms/vs2022-cruntime/')
+      await shell.openPath(join(RESOURCES, 'NOTICE.txt'))
+      await shell.openPath(join(RESOURCES, 'third-party-licenses'))
+      continue
+    }
+    if (consent.response !== 0) return undefined
+    const controller = new AbortController()
+    runtimeSetupAbort = controller
+    let cancelled = false
+    runtimeWindow = new BrowserWindow({ width: 540, height: 245, resizable: false, minimizable: false, title: 'MicDive setup', show: true, autoHideMenuBar: true })
+    runtimeWindow.on('close', () => { cancelled = true; controller.abort() })
+    runtimeWindow.loadFile(join(UI, 'runtime.html'))
+    try {
+      return await installRuntime(plan, { fetch: net.fetch.bind(net), signal: controller.signal, stage: text => {
+        if (runtimeWindow && !runtimeWindow.isDestroyed()) runtimeWindow.setTitle(`MicDive: ${text}`)
+      } })
+    } catch (error) {
+      if (cancelled || quitting) return undefined
+      if (!runtimeWindow.isDestroyed()) runtimeWindow.destroy()
+      const retry = await dialog.showMessageBox({ type: 'error', title: 'MicDive', message: zh ? 'Python 环境准备失败' : 'Python setup failed',
+        detail: `${error.message}\n${zh ? '请检查网络后重试。' : 'Check the network and try again.'}`,
+        buttons: zh ? ['重试', '退出'] : ['Retry', 'Quit'], defaultId: 1, cancelId: 1 })
+      if (retry.response !== 0) return undefined
+    } finally {
+      runtimeSetupAbort = undefined
+      if (runtimeWindow && !runtimeWindow.isDestroyed()) runtimeWindow.destroy()
+      runtimeWindow = undefined
+    }
+  }
+}
 const environment = () => ({
   PYTHONPATH: SOURCE_DIR,
   PYTHONDONTWRITEBYTECODE: '1', // the signed app must not change
@@ -151,6 +205,7 @@ function missing() {
 }
 
 function show(page) {
+  if (!window) { runtimeWindow?.show(); return }
   window.show()
   window.focus()
   if (page) window.webContents.send('page', page)
@@ -313,7 +368,7 @@ function state() {
       error: mcpError,
       snippets: snippets({ url, token, ...entry() }),
       programs: Object.entries(programs()).map(([name, file]) => ({
-        name, connected: isAdded(file), installed: existsSync(name === 'Claude Code' ? file : dirname(file)),
+        name, connected: isAdded(file, entry()), installed: existsSync(name === 'Claude Code' ? file : dirname(file)),
       })),
     },
   }
@@ -512,6 +567,7 @@ if (!app.requestSingleInstanceLock()) {
   app.on('before-quit', (event) => {
     if (quitting) return
     quitting = true
+    runtimeSetupAbort?.abort()
     speechTest?.kill()
     if (!agent?.running && !replace) return void mcp?.close()
     event.preventDefault() // the agent releases mouse and keyboard first
@@ -521,6 +577,10 @@ if (!app.requestSingleInstanceLock()) {
   app.whenReady().then(async () => {
     mkdirSync(app.getPath('userData'), { recursive: true })
     settings = new Settings(join(app.getPath('userData'), 'settings.json'), openVault({ safeStorage }))
+    if (process.platform === 'win32' && app.isPackaged && !process.env.MICDIVE_PYTHON) {
+      try { runtimeExecutable = await windowsRuntime() } catch (error) { dialog.showErrorBox('MicDive', error.message) }
+      if (!runtimeExecutable) { app.quit(); return }
+    }
     agent = new Agent(launchAgent)
     agent.on('event', note)
     agent.on('log', (text) => writeFileSync(join(app.getPath('userData'), 'last-session.log'), text))

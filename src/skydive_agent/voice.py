@@ -27,6 +27,8 @@ import urllib.request
 from pathlib import Path
 from typing import Any, AsyncIterator
 
+from .actions.macos_desktop import BLOCKED, require_desktop
+
 MIC_RATE = 24000  # what the app's session expects
 MEDIA_HEADER = struct.Struct(">BdI")
 AUDIO = 2
@@ -246,10 +248,15 @@ def make_config(runs_dir: str) -> Any:
     cfg.asr.mode = "local"
     cfg.vad.silero_model_path = ensure_silero()
     cfg.agent.dry_run = False
+    # A partial transcript and the final goal must never both actuate a switch.
+    cfg.agent.early_action_on_partial = False
     cfg.agent.act_while_speaking = True
     cfg.agent.allow_slow_bash = False
     cfg.agent.proactive_screen_watch = False
     cfg.agent.extra_instructions = VOICE_RULES
+    if sys.platform == "darwin":
+        cfg.agent.extra_instructions += (" Never attempt to unlock the desktop, enter login credentials, or act on a security prompt. "
+                                         "Ask the user to restore the intended window.")
     cfg.agent.coord_space = os.environ.get("SKYDIVE_MCP_COORD_SPACE") or "pixel"
     return cfg
 
@@ -259,6 +266,8 @@ async def run(report: Any, commands: "queue.Queue[str]", bar: Any = None) -> Non
     from .api.skydive_session import SkydiveAppSession
 
     with tempfile.TemporaryDirectory(prefix="micdive-", ignore_cleanup_errors=True) as runs_dir:
+        if sys.platform == "darwin":
+            require_desktop()
         if not await wait_for_permissions(report, commands):
             return
         report("state", text="Preparing speech recognition")
@@ -268,11 +277,16 @@ async def run(report: Any, commands: "queue.Queue[str]", bar: Any = None) -> Non
         session = SkydiveAppSession(client, base)
 
         async def watch_actions(event: Any) -> None:
+            if bar is not None and event.type in ("task.stopped", "task.completed"):
+                await bar.step_aside(False)
             if event.type in ("action.emit", "action.result") and event.data["verb"] in HANDS:
                 if bar is not None:
                     await bar.step_aside(event.type == "action.emit")
                 if event.type == "action.result":
                     report("act", text=event.data["verb"])
+            if event.type == "action.result" and (event.data.get("error") or "").startswith(BLOCKED):
+                report("error", text=event.data["error"])
+                client.close()
             if event.type == "action.result" and "Accessibility permission" in (event.data.get("error") or ""):
                 missing = missing_permissions()
                 report("error", text=ask_for_permissions(missing) if missing else event.data["error"])

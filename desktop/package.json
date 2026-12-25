@@ -1,7 +1,7 @@
 {
   "name": "micdive-desktop",
   "productName": "MicDive",
-  "version": "0.1.3",
+  "version": "0.1.4",
   "private": true,
   "description": "Talk or type, and it operates your computer. Other AI programs can use it over MCP.",
   "author": "Meng Zhao",
@@ -12,7 +12,7 @@
     "start": "electron .",
     "test": "node --test test/*.test.mjs",
     "python": "node scripts/prepare-python.mjs",
-    "dist": "npm run python && electron-builder --publish never"
+    "dist": "npm run python -- --installer && electron-builder --publish never"
   },
   "devDependencies": {
     "electron": "45.8.2",
@@ -25,15 +25,16 @@
     "directories": { "output": "release", "buildResources": "build" },
     "files": ["src/**", "ui/**", "package.json"],
     "extraResources": [
-      { "from": "vendor/python", "to": "python" },
       { "from": "python", "to": "agent/python", "filter": ["*.py"] },
       { "from": "vendor/silero_vad.onnx", "to": "agent/python/silero_vad.onnx" },
       { "from": "../src", "to": "agent/src", "filter": ["**/*.py", "**/LICENSE*", "**/THIRD_PARTY.md"] },
       { "from": "../LICENSE", "to": "LICENSE.txt" },
-      { "from": "../NOTICE", "to": "NOTICE.txt" }
+      { "from": "../NOTICE", "to": "NOTICE.txt" },
+      { "from": "third-party-licenses", "to": "third-party-licenses" }
     ],
     "mac": {
       "target": ["dmg"],
+      "extraResources": [{ "from": "vendor/python", "to": "python" }],
       "category": "public.app-category.productivity",
       "identity": "-",
       "sign": "scripts/sign-mac.mjs",
@@ -45,8 +46,8 @@
         "NSAppleEventsUsageDescription": "MicDive opens and operates the programs you name."
       }
     },
-    "win": { "target": ["nsis"] },
+    "win": { "target": ["nsis"], "extraResources": [{ "from": "runtime/requirements-windows-x64.lock", "to": "requirements-windows-x64.lock" }] },
     "nsis": { "oneClick": false, "perMachine": false, "allowToChangeInstallationDirectory": true },
-    "linux": { "target": ["AppImage"], "category": "Utility" }
+    "linux": { "target": ["AppImage"], "category": "Utility", "extraResources": [{ "from": "vendor/python", "to": "python" }] }
   }
 }

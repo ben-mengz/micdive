@@ -36,10 +36,13 @@ class VoiceOverlay:
     async def step_aside(self, aside: bool) -> None:
         """The agent's own clicks go through the pill and the drop, to what is below them."""
         self.aside = aside
-        for _ in range(20):
+        for _ in range(100):
             if self._is_aside == aside:
                 return
             await asyncio.sleep(0.01)
+        if aside:
+            self.aside = False
+            raise TimeoutError("Overlay did not move out of the way. Action cancelled.")
 
     def show(self, worker: threading.Thread) -> None:
         ends: float | None = None
@@ -51,8 +54,8 @@ class VoiceOverlay:
                     kind, text = self.updates.get_nowait()
                     self.drop.tell(kind, text, now)
                     self.halo.tell(kind, text, now)
-                    if kind == "task" or (kind == "state" and text.startswith("Listening")):  # an interrupted action never reports back
-                        self.aside = False
+                    # State messages may be queued before a newer step_aside request.
+                    # Only the action callback may release an active click barrier.
                 self.drop.level = self.level
                 aside = self.aside
                 if not worker.is_alive() and ends is None:  # an error that ended it stays readable for a moment
