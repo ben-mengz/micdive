@@ -1,5 +1,7 @@
 # MicDive: talk, and your computer does it while you speak
 
+**[Homepage](https://ben-mengz.github.io/micdive/) · [EDMORE](https://ben-mengz.github.io/EDMORE/)**
+
 MicDive is available as a standalone desktop application, with a choice of model APIs, speech recognition and an MCP server for other AI programs. The DeepSeek Harness plugin is also available.
 
 ## Standalone desktop app

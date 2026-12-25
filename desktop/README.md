@@ -1,5 +1,7 @@
 # MicDive, the app
 
+**[MicDive homepage](https://ben-mengz.github.io/micdive/)**
+
 Open it, talk or type, and it operates your computer. No system Python setup is needed: macOS contains the Python runtime; Windows downloads it and pinned wheels directly from upstream on the first run.
 Other AI programs can use it over MCP.
 
