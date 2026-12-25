@@ -64,5 +64,10 @@ if (!windows) {
   for (const name of readdirSync(join(python, 'lib'))) if (/^(lib)?(tcl|tk|itcl|thread)/.test(name)) rmSync(join(python, 'lib', name), { recursive: true, force: true })
   for (const name of readdirSync(join(python, 'bin'))) if (!name.startsWith('python')) rmSync(join(python, 'bin', name), { force: true })
 }
+if (platform === process.platform && arch === process.arch) {
+  // Compiled files name the folder they were made in. Compile again without it, so that no user name gets into the app.
+  for (const name of readdirSync(python, { recursive: true })) if (name.endsWith('__pycache__')) rmSync(join(python, name), { recursive: true, force: true })
+  run(windows ? join(python, 'python.exe') : join(python, 'bin', 'python3'), '-m', 'compileall', '-q', '-j', '0', '--invalidation-mode', 'unchecked-hash', '-s', python, '-p', 'python', python)
+}
 writeFileSync(join(vendor, 'target.txt'), `${platform}-${arch}\n`)
 console.log(`Python ${VERSION} for ${platform}-${arch} is in ${python}`)
